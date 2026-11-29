@@ -7,7 +7,7 @@ import { StoreException } from './StoreException';
  * Use it like this:
  *
  * ```ts
- * const store = createStore<AppState>({
+ * const store = createStore<State>({
  *   initialState: initialState,
  *   persistor: new MyPersistor(),
  * });

@@ -6,8 +6,8 @@ import { describeValue } from './utils';
  * Use it like this:
  *
  * ```ts
- * const store = createStore<AppState>({
- *   initialState: AppState.initialState(),
+ * const store = createStore<State>({
+ *   initialState: State.initialState(),
  *   persistor: new MyPersistor(),
  * });
  *
@@ -49,7 +49,7 @@ export abstract class Persistor<St> {
    * can report an error with `addError` instead of throwing. For example:
    *
    * ```ts
-   * async readState(): Promise<AppState | null> {
+   * async readState(): Promise<State | null> {
    *   try {
    *     return await this.read();
    *   } catch (error) {
@@ -169,9 +169,9 @@ export abstract class Persistor<St> {
  * Use it like this:
  *
  * ```ts
- * const store = createStore<AppState>({
+ * const store = createStore<State>({
  *   ...otherOptions,
- *   persistor: new PersistorPrinterDecorator<AppState>(persistor),
+ *   persistor: new PersistorPrinterDecorator<State>(persistor),
  * });
  * ```
  */

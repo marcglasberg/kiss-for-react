@@ -16,7 +16,7 @@ npm install kiss-for-react
 ## Linter → **[eslint-plugin-kiss-for-react](https://www.npmjs.com/package/eslint-plugin-kiss-for-react)**
 
 ---
-      
+
 # Overview
 
 ## Store and state
@@ -24,9 +24,6 @@ npm install kiss-for-react
 The **store** holds all application **state**. Here are a few examples:
 
 ```tsx
-// Your state is a number
-const store = createStore<number>({initialState: 1});
-
 // Your state is a plain JavaScript object
 const store = createStore({initialState: {name: 'Mary', age: 25}});
 
@@ -51,25 +48,13 @@ function App() {
 
 ## Components use the state
 
-The `useAllState` hook lets you access the whole state from any component.
-The component re-renders when any part of the state changes (not recommended, but good for
-fast prototyping).
-
-```tsx
-function MyComponent() { 
-  const state = useAllState<State>();   
-  
-  return <div>{state.name} is {state.age} years old</div>;    
-};
-```
-
 The `useSelect` hook selects only the part of the state that your component needs.
 The component re-renders only when that part changes.
 
 ```tsx
 function MyComponent() { 
-  const name = useSelect((state: State) => state.name);   
-  const age = useSelect((state: State) => state.age);
+  const name = useSelect((st: State) => st.name);   
+  const age = useSelect((st: State) => st.age);
      
   return <div>{name} is {age} years old</div>;    
 };
@@ -80,22 +65,14 @@ The `useObject` hook also causes the component to re-render only when needed:
 ```tsx
 function MyComponent() {
  
-  const state = useObject((state: State) => ({
-    name: state.name,
-    age: state.age,
+  const state = useObject((st: State) => ({
+    name: st.name,
+    age: st.age,
   }));
        
   return <div>{state.name} is {state.age} years old</div>;    
 };
 ```
-
-These hooks connect to the store with React's own
-[`useSyncExternalStore`](https://react.dev/reference/react/useSyncExternalStore),
-so React reads the state itself, compares what each component selected, and renders only
-the components whose selection changed. React also checks the state again before
-committing a
-render it paused (a transition), and renders again if the state changed meanwhile, so a
-screen never shows parts of two different states at the same time.
 
 &nbsp;
 
@@ -121,8 +98,8 @@ class Increment extends Action {
 The store's state is **immutable**.
 
 The only way to change the store's state is by dispatching an **action**,
-wich runs the action's reducer to get a new state.
-The new state replaces the current one, and affected components re-render.
+which runs the action's reducer to get a new state.
+The new state replaces the current one, and components re-render.
 
 ```tsx
 // Dispatch an action
@@ -175,8 +152,7 @@ function MyComponent() {
 ```
 
 To dispatch actions when the component mounts, when some values change, and when it
-unmounts,
-use `useStoreEffect` instead of a `useEffect`:
+unmounts, use `useStoreEffect` instead of a `useEffect`:
 
 ```tsx
 useStoreEffect({
@@ -196,23 +172,22 @@ useStoreEffect({
 });
 ```
 
-To reload the data on screen when the user comes back to the browser tab, or when the
-internet
-comes back, add `onFocus` and `onOnline` (there are also `onBlur` and `onOffline`). They
-run
-only on the transitions, while the component is mounted, never on mount. Give the action a
-`fresh` period to skip the reload when the data is recent:
+There are also:
+
+* `onFocus` to run an action when the user comes back to the browser tab.
+* `onBlur` to run an action when the user leaves the browser tab.
+* `onOnline` to run an action when the internet connection comes back.
+* `onOffline` to run an action when the internet connection is lost.
 
 ```tsx
-useStoreEffect({
-  onMount: (store) => store.dispatch(new LoadPrices()),
+useStoreEffect({  
   onFocus: (store) => store.dispatch(new LoadPrices()),
   onOnline: (store) => store.dispatch(new LoadPrices()),
 });
 ```
 
-Also available in components with `useIsFocused()` and `useIsOnline()`,
-for an "offline" banner.
+These are also available in components with `useIsFocused()` and `useIsOnline()`,
+so that you can show an "offline" banner.
 
 &nbsp;
 
@@ -304,9 +279,9 @@ function UserRow({ userId }: { userId: string }) {
 }
 ```
 
-To show one spinner or one error while any of several actions runs or fails, pass an array.
-`useExceptionFor([LoadUser, LoadPosts])` returns the `UserException` of the first type in
-the array that has one:
+You can also pass an array to check several action types at once. For example, to show a
+spinner while either `LoadUser` or `LoadPosts` is running, or an error message if either
+has failed:
 
 ```tsx
 const isLoading = useIsWaiting([LoadUser, LoadPosts]);
@@ -314,16 +289,15 @@ const isFailed = useIsFailed([LoadUser, LoadPosts]);
 const error = useExceptionFor([LoadUser, LoadPosts]);
 ```
 
-Don't write `useIsWaiting(LoadUser) || useIsWaiting(LoadPosts)`. When the first hook returns
-true, the second one is not called, and that breaks the rules of hooks.
+Note the `useExceptionFor` above returns the `UserException` thrown by `LoadUser` or by
+`LoadPosts`. If no error happened, it returns `null`. You can then show this error message
+in the screen.
 
 ### Suspense and error boundaries
 
 If you prefer React's `<Suspense>` and error boundaries to `isWaiting`/`isFailed` checks,
-use
-`useSuspense` instead. It suspends the component while the action runs, and throws the
-error
-to the nearest error boundary if the action failed:
+use `useSuspense` instead. It suspends the component while the action runs, and throws the
+error to the nearest error boundary if the action failed:
 
 ```tsx
 function UserName({ userId }: { userId: string }) {
@@ -484,22 +458,6 @@ class LoadText extends Action {
 }
 ```
 
-By default, it checks the action class. To let actions of the same class run in parallel
-when they have different parameters, override `nonReentrantKeyParams()`:
-
-```tsx
-class SaveItem extends Action {
-  constructor(readonly itemId: string) { super(); }
-  
-  nonReentrant = true;
-  nonReentrantKeyParams() { return this.itemId; }
-  ...
-}
-```
-
-Now `SaveItem('A')` and `SaveItem('B')` can run in parallel, but two `SaveItem('A')`
-cannot.
-
 ### Retry
 
 To retry an action a few times with exponential backoff if it fails,
@@ -529,22 +487,6 @@ class LoadText extends Action {
 }
 ```
 
-By default, every error is retried.
-To give up on errors that will fail again anyway (like a 404 or a 401),
-override `shouldRetry`.
-
-```tsx
-class LoadText extends Action {
-  retry = {on: true}
-
-  shouldRetry(error: unknown, attempt: number) {
-    return !(error instanceof NotFoundError);
-  }
-
-  async reduce() { ... }
-}
-```
-
 ### CheckInternet
 
 To check for an internet connection before running the action, add the `checkInternet`
@@ -558,27 +500,6 @@ class LoadPrices extends Action {
   async reduce() { ... } 
 }
 ```
-
-Use `checkInternet = { dialog: false }` to fail without a dialog, so you can show the
-error in your components with `isFailed`. Or use `checkInternet = { abort: true }` to
-abort the action silently, as if it had never been dispatched, without any errors.
-
-To show a different error, override `noInternetException()`:
-
-```tsx
-class LoadPrices extends Action {    
-  checkInternet = { dialog: true }
-
-  noInternetException() {
-    return new UserException('You are offline. The prices could not be loaded.');
-  }
-   
-  async reduce() { ... } 
-}
-```
-
-The store checks the internet before it calls the action's `before()` method. So you can
-override `before()` without calling `super.before()`.
 
 ### UnlimitedRetryCheckInternet
 
@@ -640,9 +561,9 @@ You can also check `this.isAborted` inside the reducer to know if the action was
 
 ### Aborting actions
 
-Call `store.abort(ActionType)` to abort all the actions of that type that are in progress,
-for example, from a "Cancel" button, or when the component that started a request
-unmounts.
+Call `store.abort(ActionType)` to abort all the actions of that type that are in
+progress, for example, from a "Cancel" button, or when the component that started a
+request unmounts.
 
 ```tsx
 useStoreEffect({
@@ -651,7 +572,8 @@ useStoreEffect({
 });
 ```
 
-To abort the actions of several types, pass an array: `store.abort([LoadUser, LoadPosts])`.
+To abort the actions of several types, pass an array:
+`store.abort([LoadUser, LoadPosts])`.
 
 ### Throttle
 
@@ -668,18 +590,6 @@ class LoadPrices extends Action {
     let result = await loadJson('https://example.com/prices');
     return (state: State) => state.copy({prices: result});
   } 
-}
-```
-
-Override `ignoreThrottle` to run the action anyway under some conditions (for example,
-a `force` flag).
-
-```tsx
-class LoadPrices extends Action {
-  constructor(public force = false) { super(); }
-  throttle = 5000;
-  get ignoreThrottle() { return this.force; }  
-  ...
 }
 ```
 
@@ -719,27 +629,15 @@ class SaveItem extends Action {
 }
 ```
 
-By default, all sequential actions share a single queue, even if they are of different
-classes. To have independent queues, override `sequentialKeyParams()`. Actions with the
-same key run one at a time, while actions with different keys run in parallel:
-
-```tsx
-class SaveUser extends Action {
-  sequential = true;
-  constructor(readonly userId: string) { super(); }
-  sequentialKeyParams() { return this.userId; }
-  ...
-}
-```
-
 ### Polling
 
 To periodically dispatch an action at a fixed interval, add a `poll` property to your
 action class (usually as a constructor parameter), and override `createPollingAction()` to
-return the action each tick dispatches. Dispatch it with `Poll.start` to run it right away
-and start polling, and with `Poll.stop` to stop polling. Use `Poll.runNowAndRestart` to
-run it now and restart the timer, and `Poll.once` (the default) to run it once, without
-affecting the polling.
+return the action each tick dispatches.
+
+Dispatch it with `Poll.start` to run it right away and start polling, and with `Poll.stop`
+to stop polling. Use `Poll.once` (the default) to run it once, without affecting the
+polling.
 
 ```tsx
 class LoadPrices extends Action {
@@ -756,17 +654,6 @@ class LoadPrices extends Action {
 dispatch(new LoadPrices(Poll.start)); // Start polling.
 dispatch(new LoadPrices(Poll.stop)); // Stop polling.
 ```
-
-Each tick waits for the previous run to finish, so runs never overlap.
-Set `pollWaitsForRun = false` to tick at a fixed rate instead.
-
-By default, the ticks only run while the app is focused (in the browser, the tab is
-visible) and online. A tick that comes due while the user is away waits, and runs as soon
-as the user comes back to the tab, or the internet comes back. Set
-`pollOnlyWhenFocused = false` or `pollOnlyWhenOnline = false` to keep polling anyway.
-
-To stop all polling at once (for example, on logout), call `stopAllPolling()` from any
-action.
 
 ## Advanced Features
 
@@ -806,8 +693,7 @@ again.
 ## Disposing the store
 
 Apps have long-lived things that are not state, and must not go in the state: intervals,
-WebSockets, `EventSource`s, `AbortController`s, listeners (like Firebase's `onSnapshot`,
-which returns an unsubscribe function), RxJS subscriptions.
+WebSockets, `EventSource`s, `AbortController`s, listeners etc.
 
 Keep them in the store **props**, with `setProp`, and close them with `disposeProp`:
 
@@ -828,22 +714,9 @@ class StopClock extends Action {
 }
 ```
 
-The props belong to the store, so each test (or each request, in server-side rendering)
-has its own, and they can all be closed at once. Kiss knows how to automatically dispose
-an `AbortController` (aborted), a `WebSocket`, `EventSource`, `BroadcastChannel`,
-`MessagePort` or `Worker` (closed or terminated), an object with `unsubscribe()` (RxJS)
-and an object with `[Symbol.dispose]()` or `[Symbol.asyncDispose]()`.
-
-Setting a prop again with the same key disposes the previous value, so dispatching
-`StartClock` twice doesn't leak the first interval. Read a prop with
-`prop(key)`, list them with `props`, and dispose many with `disposeProps(predicate?)`.
-
-The same methods exist on the store. On logout, `store.logOut({ disposeProps: true })`
-disposes them too.
-
-To end the store, when the app finishes or at the end of each test, call
-`store.dispose()`. It shuts down the store, stops all the action features, cancels the
-waiting `dispatchWhen`s, pauses the persistor, and disposes all the props.
+To end the store, when the app finishes, the user logs out, or at the end of each test,
+call `store.dispose()`. It shuts down the store, stops all the action features, cancels
+the waiting `dispatchWhen`s, pauses the persistor, and disposes all the props.
 It returns a promise that waits for the async disposals.
 
 &nbsp;
@@ -854,10 +727,7 @@ Inject the services the actions use (API clients, repositories, analytics...) in
 store, instead of importing them from modules. Each test then creates its own store with
 its own dependencies (fakes, for example), with nothing global to set up or reset, and two
 stores can live side by side (tests running concurrently, or one store per request in
-server-side rendering). The store takes the `environment` (production, staging,
-testing...), a `configuration` factory (feature flags) and a `dependencies` factory. The
-factories get the store, so they can depend on the environment, and the configuration is
-created first, so the dependencies can read it:
+server-side rendering).
 
 ```tsx
 const store = createStore<State>({
@@ -867,12 +737,6 @@ const store = createStore<State>({
   dependencies: (store) => new Dependencies(store.environment as Environment),
 });
 ```
-
-In components, `useEnvironment()` and `useConfiguration()` return the environment and the
-configuration, and never re-render, since the values don't change. Components should
-usually not need the dependencies. The `errorObserver` gets the store, so it can read
-`store.environment`, for example to send the errors to a monitoring service only in
-production.
 
 In tests:
 
@@ -906,64 +770,20 @@ store.dispatch(new InitAppAction());
 
 ## Server-side rendering
 
-Kiss works with server-side rendering out of the box: plain Node with `renderToString` or
-streaming, and Next.js with the app router or the pages router. The server renders the HTML
-from the store, the browser hydrates it with no mismatches, and from then on it's a normal
-Kiss app.
+Kiss supports server-side rendering with Node and Next.js, including both the App Router
+and the Pages Router. Load the data on the server, render the page, and let the browser
+continue with the same state.
 
-On the server, create a store per request with `server: true`, load the data with the same
-actions the client uses, render, and dispose the store:
+* **Reuse your actions.** The same actions can load data on the server and in the browser.
+* **Keep the first render consistent.** Kiss keeps the initial browser state in sync with
+  the server-rendered HTML to avoid hydration mismatches.
+* **Keep requests separate.** Each server request gets its own store and state.
+* **Use streaming and server components.** Kiss works with React streaming and Next.js
+  Server Components.
 
-```tsx
-const store = createStore<State>({ initialState: new State(), server: true });
-await store.dispatchAndWait(new LoadData());
-const html = renderToString(
-  <StoreProvider store={store} serverState={store.state}>
-    <App />
-  </StoreProvider>
-);
-const transfer = JSON.stringify(store.state); // Goes in the HTML, for the browser.
-await store.dispose();
-```
-
-In the browser, create the store with the state the server sent, and hydrate with the same
-`StoreProvider`. That's all the setup. What you get:
-
-- **No hydration mismatches.** While hydrating, the hooks render the state the server
-  rendered, even if a persistor already restored a newer state in the browser. After
-  hydration, the components catch up with the live state.
-- **The same actions on both sides.** A `LoadData` that polls, retries or debounces in the
-  browser simply runs once in the server store, so a request leaves nothing running in Node.
-- **Next.js, both routers.** A server component (or `getServerSideProps`) loads the data, and
-  a client component creates the store once and provides it. Each route gives its own data to
-  the store with `StoreSlice`: the HTML shows it, and client-side navigation shows the new
-  route's data in its very first render, with no empty or stale frame.
-
-  ```tsx
-  // app/users/[id]/page.tsx, a server component.
-  export default async function UserPage({ params }) {
-    const user = await fetchUser((await params).id);
-    return <StoreSlice state={{ user }} key={user.id}><UserView /></StoreSlice>;
-  }
-  ```
-
-  Mutations are ordinary Kiss actions, which call a server action or an API route, so you keep
-  `useIsWaiting`, `useIsFailed`, retries and optimistic updates on top of them.
-- **Streaming.** `renderToPipeableStream` and `renderToReadableStream` work, Suspense
-  boundaries included.
-- **Nothing half-loaded in the HTML.** On the server, `useIsWaiting` and `useIsFailed` are
-  `false`, and `useSuspense` never suspends, so the HTML never shows a spinner or an error.
-
-Complete examples, each with a persistor in the browser and Playwright tests that check the
-server HTML, the hydration and the store:
-[Next.js app router](examples/nextjs-app-router),
-[Next.js pages router](examples/nextjs-pages-router),
-[Express with streaming](examples/ssr-express), and a
-[todo app with Next.js](examples/todo-app-nextjs) with a class-based state and the
-`ClassPersistor`. The details (serialization, the persistor, streaming, React Server
-Components) are in the
-[server-side rendering](https://kissforreact.org/react/miscellaneous/server-side-rendering)
-page of the docs.
+See
+the [server-side rendering docs](https://kissforreact.org/react/miscellaneous/server-side-rendering)
+for setup and examples.
 
 &nbsp;
 
@@ -1016,12 +836,9 @@ const store = createStore<string>({
 });  
 ```
 
-The `errorObserver` gets all errors thrown by your actions, and also the errors of the
-persistor (with a `null` action). It returns the error to use: the same one, a different
-one,
-or `null` to swallow it. Then, a `UserException` is shown to the user in an error dialog,
-and
-any other error is thrown.
+The `errorObserver` gets all errors thrown by your actions and persistor. It can log them,
+swallow them, or return a `UserException` to show a message to the user in an error
+dialog.
 
 For example, here we convert the `FirestoreError` errors thrown by Firebase into
 `UserException` errors, which automatically show a message to the user. Other errors are
@@ -1039,28 +856,13 @@ errorObserver: ({ error, action }) => {
 }
 ```
 
-By default, Kiss logs what it does (for example, each dispatched action) to the console.
-Use `logger` to send these messages somewhere else, or set it to `null` to turn logging
-off.
-With `null`, Kiss doesn't even build the log messages:
-
-```tsx
-const store = createStore<State>({
-  initialState: new State(),
-  logger: (obj) => myLogger.info(obj), // Or `null` to turn logging off.
-  logStateChanges: true, // Also log every state change.
-});
-```
-
 &nbsp;
 
 ## Advanced action configuration
 
 The team lead can create a base action class that all actions will extend, and add some
-common
-functionality to it. For example, the base class can provide getter shortcuts to important
-parts of the state
-and helper methods to find information.
+common functionality to it. For example, the base class can provide getter shortcuts to
+important parts of the state and helper methods to find information.
 
 ```tsx
 class State {  

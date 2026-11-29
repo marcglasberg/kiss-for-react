@@ -121,8 +121,8 @@
 //    * This is useful when you want to wait for an Action to finish. For example:
 //    *
 //    * ```
-//    * class MyAction extends KissAction<AppState> {
-//    *   Future<AppState?> reduce() async {
+//    * class MyAction extends KissAction<State> {
+//    *   Future<State?> reduce() async {
 //    *     await doSomething();
 //    *     return null;
 //    *   }
@@ -184,9 +184,9 @@
 //  * `copyWith` method that copies this field as a named parameter. For example:
 //  *
 //  * ```
-//  * class AppState {
+//  * class State {
 //  *   wait: Wait;
-//  *   copy({wait :Wait}) :AppState => AppState({wait: wait});
+//  *   copy({wait :Wait}) :State => State({wait: wait});
 //  *   }
 //  * ```
 //  */

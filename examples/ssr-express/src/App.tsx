@@ -64,7 +64,7 @@ export function App({ url, serverState, LateItems }: { url: string; serverState:
  * that way: the text stays valid JSON, and `JSON.parse` on the client gives `<` back.
  */
 export function serializeState(state: State): string {
-  return JSON.stringify(state).replace(/</g, '\u003c');
+  return JSON.stringify(state).replace(/</g, '\\u003c');
 }
 
 /**

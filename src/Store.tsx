@@ -1610,8 +1610,8 @@ export class Store<St> {
    * the store to be ready before dispatching any actions:
    *
    * ```ts
-   * const store = createStore<AppState>({
-   *   initialState: AppState.initialState(),
+   * const store = createStore<State>({
+   *   initialState: State.initialState(),
    *   persistor: new MyPersistor(),
    * });
    *
@@ -4580,7 +4580,7 @@ export class Store<St> {
    *
    * ```ts
    * try {
-   *   await store.logOut({ initialState: AppState.initialState() });
+   *   await store.logOut({ initialState: State.initialState() });
    *   goToLoginScreen();
    * } catch (error) {
    *   goToLogOutFailedScreen(error);
