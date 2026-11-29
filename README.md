@@ -44,6 +44,8 @@ function App() {
 };
 ```
 
+[Learn more](https://kissforreact.org/react/basics/store-and-state)
+
 &nbsp;
 
 ## Components use the state
@@ -74,6 +76,8 @@ function MyComponent() {
 };
 ```
 
+[Learn more](https://kissforreact.org/react/basics/components-use-the-state)
+
 &nbsp;
 
 ## Actions and reducers
@@ -90,6 +94,8 @@ class Increment extends Action {
   };
 }
 ```
+
+[Learn more](https://kissforreact.org/react/basics/actions-and-reducers)
 
 &nbsp;
 
@@ -117,6 +123,8 @@ await store.dispatchAndWaitAll([new Increment(), new LoadText()]);
 // Dispatch an action when the state meets a condition
 store.dispatchWhen(new LoadText(), (state) => state.count >= 3);
 ```
+
+[Learn more](https://kissforreact.org/react/basics/dispatching-actions)
 
 &nbsp;
 
@@ -189,6 +197,8 @@ useStoreEffect({
 These are also available in components with `useIsFocused()` and `useIsOnline()`,
 so that you can show an "offline" banner.
 
+[Learn more](https://kissforreact.org/react/basics/hooks-to-dispatch-actions)
+
 &nbsp;
 
 ## Actions can do asynchronous work
@@ -215,6 +225,8 @@ class LoadText extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/basics/actions-and-reducers#actions-can-do-asynchronous-work)
+
 &nbsp;
 
 ## Actions can throw errors
@@ -238,6 +250,8 @@ class LoadText extends Action {
   }
 }
 ```
+
+[Learn more](https://kissforreact.org/react/basics/user-exceptions)
 
 &nbsp;
 
@@ -293,6 +307,8 @@ Note the `useExceptionFor` above returns the `UserException` thrown by `LoadUser
 `LoadPosts`. If no error happened, it returns `null`. You can then show this error message
 in the screen.
 
+[Learn more](https://kissforreact.org/react/basics/wait-fail-succeed)
+
 ### Suspense and error boundaries
 
 If you prefer React's `<Suspense>` and error boundaries to `isWaiting`/`isFailed` checks,
@@ -319,6 +335,8 @@ function UserCard({ userId }: { userId: string }) {
 
 When the component needs the result of several actions, pass an array:
 `useSuspense([LoadUser, LoadPosts])` suspends while an action of any of the types runs.
+
+[Learn more](https://kissforreact.org/react/basics/wait-fail-succeed#suspense-and-error-boundaries)
 
 &nbsp;
 
@@ -375,6 +393,8 @@ function Feed() {
   ...
 }
 ```
+
+[Learn more](https://kissforreact.org/react/basics/events)
 
 &nbsp;
 
@@ -441,6 +461,8 @@ class SellStockForPrice extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/basics/dispatching-actions#actions-can-dispatch-other-actions)
+
 &nbsp;
 
 ## Add "features" to your actions
@@ -457,6 +479,8 @@ class LoadText extends Action {
   reduce() { ... }
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#nonreentrant)
 
 ### Retry
 
@@ -487,6 +511,8 @@ class LoadText extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#retry)
+
 ### CheckInternet
 
 To check for an internet connection before running the action, add the `checkInternet`
@@ -501,6 +527,8 @@ class LoadPrices extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/advanced-actions/internet-features#checkinternet)
+
 ### UnlimitedRetryCheckInternet
 
 To keep trying an action until it succeeds, add the `unlimitedRetryCheckInternet`
@@ -514,6 +542,8 @@ class LoadPrices extends Action {
   async reduce() { ... } 
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/internet-features#unlimitedretrycheckinternet)
 
 ### Debounce
 
@@ -534,6 +564,8 @@ class SearchText extends Action {
   }   
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#debounce)
 
 ### IgnoreOld
 
@@ -559,6 +591,8 @@ class LoadTab extends Action {
 
 You can also check `this.isAborted` inside the reducer to know if the action was aborted.
 
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#ignoreold)
+
 ### Aborting actions
 
 Call `store.abort(ActionType)` to abort all the actions of that type that are in
@@ -574,6 +608,8 @@ useStoreEffect({
 
 To abort the actions of several types, pass an array:
 `store.abort([LoadUser, LoadPosts])`.
+
+[Learn more](https://kissforreact.org/react/advanced-actions/aborting-actions)
 
 ### Throttle
 
@@ -593,6 +629,8 @@ class LoadPrices extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#throttle)
+
 ### Fresh
 
 To avoid reloading the same information too often, add a `fresh` property to your action
@@ -611,6 +649,8 @@ class LoadPrices extends Action {
 }
 ```
 
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#fresh)
+
 ### Sequential
 
 To make actions run one at a time, in the exact order they were dispatched, add the
@@ -628,6 +668,8 @@ class SaveItem extends Action {
   }
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#sequential)
 
 ### Polling
 
@@ -655,6 +697,8 @@ dispatch(new LoadPrices(Poll.start)); // Start polling.
 dispatch(new LoadPrices(Poll.stop)); // Stop polling.
 ```
 
+[Learn more](https://kissforreact.org/react/advanced-actions/control-features#polling)
+
 ## Advanced Features
 
 ### OptimisticCommand
@@ -665,6 +709,8 @@ before the server confirms that the command succeeded.
 If the command fails, the state is changed back, and the error is shown to the user.
 It can also reload the value from the server.
 
+[Learn more](https://kissforreact.org/react/advanced-actions/optimistic-features#optimisticcommand)
+
 ### OptimisticSync
 
 For rapid toggles (like a "like" button), extend `OptimisticSync`. Every dispatch changes
@@ -672,6 +718,8 @@ the state immediately, but only one request per key is sent to the server at a t
 When the request finishes, if the state changed meanwhile, a follow-up request sends the
 latest value, until the state stabilizes. This keeps the UI responsive, while minimizing
 server load.
+
+[Learn more](https://kissforreact.org/react/advanced-actions/optimistic-features#optimisticsync)
 
 ### OptimisticSyncWithPush and ServerPush
 
@@ -682,6 +730,8 @@ that extends `ServerPush`. They track revisions, so that stale or out-of-order p
 ignored, local changes are not overwritten by older pushes, and the last write wins across
 devices.
 
+[Learn more](https://kissforreact.org/react/advanced-actions/optimistic-features#optimisticsyncwithpush-and-serverpush)
+
 ### LoadPages
 
 To load a list page by page (a "load more" button, or an infinite scroll), extend
@@ -689,6 +739,8 @@ To load a list page by page (a "load more" button, or an infinite scroll), exten
 It keeps the loaded pages in the state, in an immutable `Pages` value, and knows how to
 load the next page, the previous page, the first page again, or all the loaded pages
 again.
+
+[Learn more](https://kissforreact.org/react/advanced-actions/paged-loading)
 
 ## Disposing the store
 
@@ -719,6 +771,8 @@ call `store.dispose()`. It shuts down the store, stops all the action features, 
 the waiting `dispatchWhen`s, pauses the persistor, and disposes all the props.
 It returns a promise that waits for the async disposals.
 
+[Learn more](https://kissforreact.org/react/miscellaneous/store-props)
+
 &nbsp;
 
 ## Environment, dependencies and configuration
@@ -748,6 +802,8 @@ const store = createStore<State>({
 });
 ```
 
+[Learn more](https://kissforreact.org/react/miscellaneous/dependency-injection)
+
 &nbsp;
 
 ## Persist the state
@@ -766,6 +822,8 @@ await store.ready();
 store.dispatch(new InitAppAction());
 ```
 
+[Learn more](https://kissforreact.org/react/miscellaneous/persistor)
+
 &nbsp;
 
 ## Server-side rendering
@@ -781,9 +839,7 @@ continue with the same state.
 * **Use streaming and server components.** Kiss works with React streaming and Next.js
   Server Components.
 
-See
-the [server-side rendering docs](https://kissforreact.org/react/miscellaneous/server-side-rendering)
-for setup and examples.
+[Learn more](https://kissforreact.org/react/miscellaneous/server-side-rendering)
 
 &nbsp;
 
@@ -815,6 +871,8 @@ test('Selecting an item', async () => {
   expect(status.originalError).toBeInstanceOf(UserException);          
 });
 ```
+
+[Learn more](https://kissforreact.org/react/testing/testing-the-app)
 
 &nbsp;
 
@@ -855,6 +913,8 @@ errorObserver: ({ error, action }) => {
   return inProduction() ? null : error;
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/errors-thrown-by-actions#error-observer)
 
 &nbsp;
 
@@ -898,6 +958,8 @@ class SelectItem extends Action {
   }
 }
 ```
+
+[Learn more](https://kissforreact.org/react/advanced-actions/base-action-with-common-logic)
 
 &nbsp;
 
