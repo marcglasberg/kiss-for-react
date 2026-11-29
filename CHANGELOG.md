@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.8
+## 2.0.9
 
 * Added optional `@stateClass` decorator to mark state classes for linters, without 
   changing behaviors in any way. See 
