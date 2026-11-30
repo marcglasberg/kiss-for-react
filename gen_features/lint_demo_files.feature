@@ -15,6 +15,7 @@ Feature: Lint: demo files
       | debugging.ts         |
       | dispatching.ts       |
       | errors.ts            |
+      | function-actions.ts  |
       | naming.ts            |
       | reducers.ts          |
       | state-annotations.ts |

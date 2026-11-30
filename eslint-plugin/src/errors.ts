@@ -1,3 +1,4 @@
+import { ActionNode, isFunctionActionDefinition } from './functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { isFunction, isKissActionClass, KISS_PACKAGE, kissImportName, memberName, TypeInfo, unwrap } from './utils.js';
@@ -180,7 +181,8 @@ const PERSISTOR_CLASSES = ['Persistor', 'ClassPersistor', 'PersistorDummy', 'Per
  * also an action if it directly extends Kiss's `KissAction`, `OptimisticCommand`, `OptimisticSync`,
  * `OptimisticSyncWithPush` or `ServerPush`.
  */
-export function isActionClass(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
+export function isActionClass(classNode: ActionNode, context: Context, typeInfo: TypeInfo | null): boolean {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return isFunctionActionDefinition(classNode, context, typeInfo);
   if (!classNode.superClass) return false;
   if (isKissActionClass(classNode, typeInfo)) return true;
   if (typeInfo) return false;
@@ -223,6 +225,8 @@ export function isMethodOf(
   {actions = true, persistors = false}: { actions?: boolean, persistors?: boolean },
 ): boolean {
   const method = fn.parent;
+  if (actions && method?.type === AST_NODE_TYPES.Property && method.parent.type === AST_NODE_TYPES.ObjectExpression && memberName(method) === name)
+    return isFunctionActionDefinition(method.parent, context, typeInfo);
   if (fn.type !== AST_NODE_TYPES.FunctionExpression || method?.type !== AST_NODE_TYPES.MethodDefinition ||
     method.static || method.kind !== 'method' || memberName(method) !== name) return false;
   const classNode = method.parent.parent;

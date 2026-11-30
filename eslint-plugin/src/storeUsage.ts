@@ -1,3 +1,4 @@
+import { isFunctionActionDefinition, definitionOfFactory } from './functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { contains, enclosingClass, isFunction, isKissActionClass, kissImportName, TypeInfo, unwrap, isAnyOrUnknown } from './utils.js';
@@ -47,6 +48,7 @@ export function memberPropertyName(node: TSESTree.Node): string | null {
  */
 export function kissObjectKind(node: TSESTree.Node, context: Context, typeInfo: TypeInfo | null): KissObjectKind | null {
   const expression = unwrap(node);
+  if (expression.type === AST_NODE_TYPES.ThisExpression && isThisOfKissAction(expression, typeInfo, context)) return 'action';
   if (typeInfo) {
     const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(expression);
     const type = typeInfo.checker.getTypeAtLocation(tsNode);
@@ -92,7 +94,7 @@ export function isActionStatusType(type: ts.Type, checker: ts.TypeChecker): bool
 
 function kissObjectKindSyntactic(expression: TSESTree.Node, context: Context, typeInfo: TypeInfo | null): KissObjectKind | null {
   if (expression.type === AST_NODE_TYPES.ThisExpression) {
-    return isThisOfKissAction(expression, typeInfo) ? 'action' : null;
+    return isThisOfKissAction(expression, typeInfo, context) ? 'action' : null;
   }
   if (expression.type === AST_NODE_TYPES.MemberExpression && memberPropertyName(expression) === 'store') {
     const objectKind = kissObjectKindSyntactic(unwrap(expression.object), context, typeInfo);
@@ -113,6 +115,7 @@ function kissObjectKindOfCreation(node: TSESTree.Node, context: Context): KissOb
   const name = kissImportName(expression.callee, context);
   if (name === 'createStore') return 'store';
   if (name === 'useStore') return 'dispatchers';
+  if (definitionOfFactory(expression.callee, context, null)) return 'action';
   return null;
 }
 
@@ -130,11 +133,13 @@ export function constInitializer(identifier: TSESTree.Identifier, context: Conte
  * True if `this` is a Kiss action: it's inside a method (or a property initializer) of a class
  * that is a Kiss action, and not inside a nested `function`.
  */
-export function isThisOfKissAction(node: TSESTree.ThisExpression, typeInfo: TypeInfo | null): boolean {
+export function isThisOfKissAction(node: TSESTree.ThisExpression, typeInfo: TypeInfo | null, context: Context): boolean {
   let current: TSESTree.Node | undefined = node.parent;
   while (current) {
     if (current.type === AST_NODE_TYPES.FunctionExpression || current.type === AST_NODE_TYPES.FunctionDeclaration) {
       const parent = current.parent;
+      if (parent?.type === AST_NODE_TYPES.Property && parent.parent.type === AST_NODE_TYPES.ObjectExpression)
+        return isFunctionActionDefinition(parent.parent, context, typeInfo);
       if (parent?.type !== AST_NODE_TYPES.MethodDefinition || parent.static) return false;
       break;
     }

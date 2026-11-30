@@ -1,8 +1,9 @@
+import { ActionNode, actionNameNode, isFunctionActionDefinition } from './functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { findMethod, isKissActionClass, isTestFile, kissImportName, TypeInfo } from './utils.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
-type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
+type ClassNode = ActionNode;
 
 // ---------------------------------------------------------------------------------------------
 // Which classes are checked.
@@ -17,13 +18,14 @@ type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
  * `ServerPush` or `LoadPages`, which already declare `reduce`.
  */
 export function isConcreteActionClass(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return isFunctionActionDefinition(classNode, context, typeInfo);
   if (classNode.type === AST_NODE_TYPES.ClassDeclaration && (classNode.abstract || classNode.declare)) return false;
   if (!classNode.superClass) return false;
   if (typeInfo) return isKissActionClass(classNode, typeInfo);
   return hasReduceSyntactically(classNode, context, new Set());
 }
 
-function hasReduceSyntactically(classNode: ClassNode, context: Context, seen: Set<ClassNode>): boolean {
+function hasReduceSyntactically(classNode: Exclude<ClassNode, TSESTree.ObjectExpression>, context: Context, seen: Set<ClassNode>): boolean {
   if (seen.has(classNode)) return false;
   seen.add(classNode);
   if (!classNode.superClass) return false;
@@ -105,10 +107,17 @@ const RESERVED_NAMES = new Set([
  */
 export function checkActionName(
   context: Context,
-  classNode: TSESTree.ClassDeclaration,
+  classNode: TSESTree.ClassDeclaration | TSESTree.ObjectExpression,
   style: ActionNameStyle,
   typeInfo: TypeInfo | null,
 ): void {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) {
+    const id = actionNameNode(classNode);
+    if (!id || isDeclarationFile(context) || !isFunctionActionDefinition(classNode, context, typeInfo)) return;
+    const newName = expectedActionName(id.name, style);
+    if (newName) context.report({node: id, messageId: 'renameWithIde', data: {name: id.name, newName}});
+    return;
+  }
   if (!classNode.id || isDeclarationFile(context) || !isConcreteActionClass(classNode, context, typeInfo)) return;
   const name = classNode.id.name;
   const newName = expectedActionName(name, style);
@@ -316,13 +325,14 @@ export function checkActionFileName(context: Context, style: ActionFileNameStyle
   };
 
   return {
+    ObjectExpression: visit,
     ClassDeclaration: visit,
     ClassExpression: visit,
     'Program:exit'() {
       if (actions.length === 0) return;
       const suggested = suggestedFileName(stem, extension, actions.map(classNameOf), style);
       context.report({
-        node: actions[0].id ?? actions[0],
+        node: actionNameNode(actions[0]) ?? actions[0],
         messageId: 'wrongFileName',
         data: {fileName: baseName, suggested},
       });
@@ -337,7 +347,8 @@ function isDeclarationFile(context: Context): boolean {
 
 /** The name of a class: its own name, or the name of the variable it's assigned to. */
 function classNameOf(classNode: ClassNode): string | null {
-  if (classNode.id) return classNode.id.name;
+  const id = actionNameNode(classNode);
+  if (id) return id.name;
   const parent = classNode.parent;
   if (parent?.type === AST_NODE_TYPES.VariableDeclarator && parent.id.type === AST_NODE_TYPES.Identifier) return parent.id.name;
   return null;

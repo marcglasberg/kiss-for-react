@@ -37,6 +37,8 @@ Bdd(feature)
     expect(Object.keys(server).sort()).toEqual(expected);
     expect(expected).toContain('createStore');
     expect(expected).toContain('KissAction');
+    expect(expected).toContain('configureActions');
+    expect(expected).toContain('createAction');
     expect(expected).toContain('ClassPersistor');
     expect(expected).toContain('StoreProvider');
     expect(expected).toContain('StoreSlice');

@@ -1,4 +1,6 @@
 import { PersistAction, PersistException, Persistor, PersistorDummy, PersistorPrinterDecorator, } from './Persistor';
+export { configureActions, createAction, ActionDefinition, ActionTools } from './createAction';
+export { ActionType, AbstractActionType } from './ActionType';
 import { ClassPersistor } from './ClassPersistor';
 export { stateClass } from './stateClass';
 import { ProcessPersistence } from './ProcessPersistence';

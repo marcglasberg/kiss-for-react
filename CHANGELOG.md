@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* Added `configureActions<State>()` for function actions with custom fields, methods,
+  and accessors through `this`. Function actions use the existing `KissAction` lifecycle.
+  The direct `createAction` export supports an explicit `KissAction<State>` factory return.
+* Status, cancellation, waits, hooks, Suspense, and mocks accept factory references,
+  including before the factory's first call. Class action APIs remain supported.
+* Function reducers, getters, `abortReduce`, `shouldRetry`, and `createPollingAction`
+  need explicit return annotations to preserve TypeScript member inference.
+
 ## 2.0.10
 
 * Added optional `@stateClass` decorator to mark state classes for linters, without 

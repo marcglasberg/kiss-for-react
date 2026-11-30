@@ -1,3 +1,4 @@
+import { ActionNode, definitionOfFactory, factoryOf, actionMembers } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from '../actions.js';
@@ -62,14 +63,14 @@ export default createRule({
   create(context) {
     const typeInfo = getTypeInfo(context);
 
-    const checkClass = (classNode: TSESTree.ClassDeclaration | TSESTree.ClassExpression) => {
+    const checkClass = (classNode: ActionNode) => {
       const method = findMethod(classNode, 'createPollingAction');
       if (!method) return;
       if (!isAction(classNode, context, typeInfo)) return;
 
       for (const returned of returnedExpressions(method.value)) {
         const creation = unwrap(returned);
-        if (creation.type !== AST_NODE_TYPES.NewExpression) continue;
+        if (creation.type !== AST_NODE_TYPES.NewExpression && creation.type !== AST_NODE_TYPES.CallExpression) continue;
 
         let reportedArgument = false;
         for (const argument of creation.arguments) {
@@ -120,6 +121,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -169,10 +171,26 @@ function isThisPoll(node: TSESTree.Node): boolean {
  * the class's `poll` property. Null if it's not known, or if the `new` expression passes it.
  */
 function defaultPollOf(
-  creation: TSESTree.NewExpression,
+  creation: TSESTree.NewExpression | TSESTree.CallExpression,
   context: Context,
   typeInfo: TypeInfo | null,
 ): { value: string, parameterIndex: number | null } | null {
+  if (creation.type === AST_NODE_TYPES.CallExpression) {
+    const definition = definitionOfFactory(creation.callee, context, typeInfo);
+    if (definition) {
+      const poll = findPropertyInChain(classChain(definition, context), 'poll');
+      if (!poll?.value) return null;
+      const literal = pollValueOf(poll.value, context);
+      if (literal) return { value: literal, parameterIndex: null };
+      const factory = factoryOf(definition);
+      const index = factory?.params.findIndex(param => parameterName(param) === context.sourceCode.getText(poll.value!)) ?? -1;
+      if (!factory || index < 0 || index < creation.arguments.length) return null;
+      const param = factory.params[index];
+      if (param.type !== AST_NODE_TYPES.AssignmentPattern) return null;
+      const value = pollValueOf(param.right, context);
+      return value ? { value, parameterIndex: index } : null;
+    }
+  }
   if (typeInfo) {
     const {services, checker} = typeInfo;
     const tsNode = services.esTreeNodeToTSNodeMap.get(creation) as ts.NewExpression;
@@ -198,7 +216,7 @@ function defaultPollOf(
 
   // The first class of the chain with a constructor decides the parameters.
   for (const current of chain.classes) {
-    const constructor = current.body.body.find((member): member is TSESTree.MethodDefinition =>
+    const constructor = actionMembers(current).find((member): member is TSESTree.MethodDefinition =>
       member.type === AST_NODE_TYPES.MethodDefinition && member.kind === 'constructor');
     if (!constructor) continue;
     const parameterIndex = constructor.value.params.findIndex((param) => parameterName(param) === 'poll');

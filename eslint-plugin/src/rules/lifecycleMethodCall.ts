@@ -1,3 +1,4 @@
+import { definitionOfFactory } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { isActionClass } from '../actionMethods.js';
 import { classDeclarationOf } from '../actions.js';
@@ -100,6 +101,7 @@ function isAction(node: TSESTree.Node, context: Context, typeInfo: TypeInfo | nu
   }
 
   // `new LoadUser().reduce()`
+  if (expression.type === AST_NODE_TYPES.CallExpression) return definitionOfFactory(expression.callee, context, typeInfo) !== null;
   if (expression.type !== AST_NODE_TYPES.NewExpression || expression.callee.type !== AST_NODE_TYPES.Identifier) return false;
   const classNode = classDeclarationOf(expression.callee, context);
   return classNode !== null && isActionClass(classNode, context, null);

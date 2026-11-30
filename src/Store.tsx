@@ -1,3 +1,4 @@
+import { ActionType, AbstractActionType, resolveActionType, resolveActionTypes } from './ActionType';
 import { UserException } from './UserException';
 import { PersistAction, Persistor } from './Persistor';
 import {
@@ -33,7 +34,7 @@ export type Failure = { statusKey: unknown, error: unknown };
  * such action is in progress anymore. See `Store._suspenseValue`.
  */
 type SuspenseWait = {
-  types: readonly (abstract new (...args: any[]) => KissAction<any>)[],
+  types: readonly AbstractActionType<KissAction<any>>[],
   statusKey: unknown,
   promise: Promise<void>,
   resolve: () => void,
@@ -1288,7 +1289,7 @@ export class Store<St> {
    * as a message in the UI. If you don't want to show the dialog you can use the `noDialog`
    * getter in the error message: `throw new UserException('Invalid input').noDialog`.
    */
-  private readonly _failedActions: Map<new (...args: any[]) => KissAction<St>, Failure[]>;
+  private readonly _failedActions: Map<ActionType<KissAction<St>>, Failure[]>;
 
   /**
    * Helps implement the waitCondition method.
@@ -1569,7 +1570,7 @@ export class Store<St> {
     this.userExceptionsQueue = [];
     this._actionsInProgress = new Set();
     this._nonReentrantActionsRunning = new Set();
-    this._failedActions = new Map<new (...args: any[]) => KissAction<St>, Failure[]>();
+    this._failedActions = new Map<ActionType<KissAction<St>>, Failure[]>();
     Store.log = (logger === null) ? Store._noLogger : (logger || this._defaultLogger);
     this._logStateChanges = logStateChanges ?? true;
 
@@ -2223,7 +2224,7 @@ export class Store<St> {
   // If no mock is defined, the original action is returned unchanged.
   private _mockActionOrNot(action: KissAction<St>): KissAction<St> | null {
 
-    const mockActionFunction = this.mocks.get(action.constructor as new (...args: any[]) => KissAction<St>);
+    const mockActionFunction = this.mocks.get(action.constructor as ActionType<KissAction<St>>);
 
     // If no mock is defined, the original action is returned unchanged.
     if (mockActionFunction === undefined) {
@@ -2292,7 +2293,7 @@ export class Store<St> {
 
     // Dispatch is starting, so we remove the failure of this action type and `statusKey`.
     // Otherwise, checking it later would show a stale error.
-    this._removeFailure(action.constructor as new (...args: any[]) => KissAction<St>, action.statusKey);
+    this._removeFailure(action.constructor as ActionType<KissAction<St>>, action.statusKey);
 
     // Add the action to the list of actions in progress.
     // Note: We do this BEFORE notifying the UI, so that a single render sees both changes.
@@ -2457,7 +2458,7 @@ export class Store<St> {
 
       // Memorizes the failure (type, `statusKey` and error). It's removed when an action of the
       // same type and key is dispatched again.
-      this._addFailure(action.constructor as new (...args: any[]) => KissAction<St>, action.statusKey, error);
+      this._addFailure(action.constructor as ActionType<KissAction<St>>, action.statusKey, error);
 
       // Memorizes errors of type `UserException` (in the error queue).
       // These errors are usually shown to the user in a modal dialog, and are not thrown.
@@ -3610,10 +3611,10 @@ export class Store<St> {
    * To abort a single action instance, use its `abort()` method.
    */
   abort<T extends KissAction<St>>(
-    type: (abstract new (...args: any[]) => T) | readonly (abstract new (...args: any[]) => KissAction<St>)[],
+    type: AbstractActionType<T> | readonly AbstractActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): void {
-    const types = _toTypeArray(type);
+    const types = resolveActionTypes(type);
     const statusKey = options?.statusKey;
     const name = Array.isArray(type) ? `[${types.map(t => t.name).join(', ')}]` : types[0].name;
     for (const action of this._actionsInProgress) {
@@ -3647,10 +3648,10 @@ export class Store<St> {
    * applies to all the types in the array.
    */
   isWaiting<T extends KissAction<St>>(
-    type: (abstract new (...args: any[]) => T) | readonly (abstract new (...args: any[]) => KissAction<St>)[],
+    type: AbstractActionType<T> | readonly AbstractActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): boolean {
-    const types = _toTypeArray(type);
+    const types = resolveActionTypes(type);
     const statusKey = options?.statusKey;
     for (const action of this._actionsInProgress) {
       if (types.some(t => action instanceof t) &&
@@ -3676,10 +3677,10 @@ export class Store<St> {
    * applies to all the types in the array.
    */
   isFailed<T extends KissAction<any>>(
-    type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<any> }[],
+    type: ActionType<T> | readonly ActionType<KissAction<any>>[],
     options?: StatusOptions,
   ): boolean {
-    return _toTypeArray(type).some(t => this._findFailure(t, options) !== null);
+    return resolveActionTypes(type).some(t => this._findFailure(t, options) !== null);
   }
 
   /**
@@ -3698,17 +3699,17 @@ export class Store<St> {
    * empty array returns `null`. A `statusKey` applies to all the types in the array.
    */
   exceptionFor<T extends KissAction<St>>(
-    type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<St> }[],
+    type: ActionType<T> | readonly ActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): (UserException | null) {
-    if (Array.isArray(type)) {
+    if (typeof type !== 'function') {
       for (const t of type) {
         const exception = this.exceptionFor(t, options);
         if (exception !== null) return exception;
       }
       return null;
     }
-    const failures = this._failedActions.get(type as { new(...args: any[]): T });
+    const failures = this._failedActions.get(resolveActionType(type));
     if (failures === undefined) return null;
     const statusKey = options?.statusKey;
 
@@ -3744,12 +3745,12 @@ export class Store<St> {
    * The components are updated only once. A `statusKey` applies to all the types in the array.
    */
   clearExceptionFor<T extends KissAction<St>>(
-    type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<St> }[],
+    type: ActionType<T> | readonly ActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): void {
     const statusKey = options?.statusKey;
     let removed = false;
-    for (const t of _toTypeArray(type)) {
+    for (const t of resolveActionTypes(type)) {
       const removedThis = (statusKey === undefined)
         ? this._failedActions.delete(t)
         : this._removeFailure(t, statusKey);
@@ -3793,11 +3794,11 @@ export class Store<St> {
    * @internal
    */
   _suspenseValue(
-    type: (abstract new (...args: any[]) => KissAction<any>) | readonly (abstract new (...args: any[]) => KissAction<any>)[],
+    type: AbstractActionType<KissAction<any>> | readonly AbstractActionType<KissAction<any>>[],
     statusKey: unknown,
     throwErrors: boolean = true,
   ): Promise<void> | Failure | null {
-    const types = _toTypeArray(type);
+    const types = resolveActionTypes(type);
     if (this.isWaiting(types, { statusKey })) {
       let wait = this._suspenseWaits.find(w =>
         _isSameTypeArray(w.types, types) && _isSameNonReentrantKey(w.statusKey, statusKey));
@@ -3811,7 +3812,7 @@ export class Store<St> {
     }
     if (!throwErrors) return null;
     for (const t of types) {
-      const failure = this._findFailure(t as new (...args: any[]) => KissAction<any>, { statusKey });
+      const failure = this._findFailure(t as ActionType<KissAction<any>>, { statusKey });
       if (failure !== null) return failure;
     }
     return null;
@@ -3836,7 +3837,7 @@ export class Store<St> {
    * Returns the failure of the given `type` that matches `options.statusKey`, or the most
    * recent failure of the type when there is no key. Returns `null` if there is none.
    */
-  private _findFailure(type: new (...args: any[]) => KissAction<any>, options?: StatusOptions): Failure | null {
+  private _findFailure(type: ActionType<KissAction<any>>, options?: StatusOptions): Failure | null {
     const failures = this._failedActions.get(type);
     if (failures === undefined) return null;
     const statusKey = options?.statusKey;
@@ -3845,7 +3846,7 @@ export class Store<St> {
   }
 
   /** Records a failure, replacing the previous failure of the same type and `statusKey`, if any. */
-  private _addFailure(type: new (...args: any[]) => KissAction<St>, statusKey: unknown, error: unknown): void {
+  private _addFailure(type: ActionType<KissAction<St>>, statusKey: unknown, error: unknown): void {
     this._removeFailure(type, statusKey);
     const failures = this._failedActions.get(type);
     if (failures === undefined) this._failedActions.set(type, [{ statusKey, error }]);
@@ -3853,7 +3854,7 @@ export class Store<St> {
   }
 
   /** Removes the failure of the given type and `statusKey`. Returns true if there was one. */
-  private _removeFailure(type: new (...args: any[]) => KissAction<St>, statusKey: unknown): boolean {
+  private _removeFailure(type: ActionType<KissAction<St>>, statusKey: unknown): boolean {
     const failures = this._failedActions.get(type);
     if (failures === undefined) return false;
     const index = failures.findIndex(failure => _isSameNonReentrantKey(failure.statusKey, statusKey));
@@ -5216,9 +5217,7 @@ export class Store<St> {
    * You should only use this method in tests.
    */
   async waitActionType(
-    actionType: {
-      new(...args: any[]): KissAction<St>
-    },
+    actionType: ActionType<KissAction<St>>,
     {
       completeImmediately = false,
       timeoutMillis = null,
@@ -5228,9 +5227,10 @@ export class Store<St> {
       timeoutMillis?: number | null,
       onTimeout?: () => void
     } = {}): Promise<KissAction<St> | null> {
+    const resolvedType = resolveActionType(actionType);
     const {triggerAction} = await this._waitActionCondition(
       (actionsInProgress) => {
-        return !(Array.from(actionsInProgress).some((action) => action.constructor === actionType));
+        return !(Array.from(actionsInProgress).some((action) => action.constructor === resolvedType));
       },
       {
         completeImmediately: completeImmediately,
@@ -5287,7 +5287,7 @@ export class Store<St> {
    * You should only use this method in tests.
    */
   async waitAllActionTypes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     {
       completeImmediately = false,
       timeoutMillis = null,
@@ -5298,7 +5298,8 @@ export class Store<St> {
       onTimeout?: () => void
     } = {}): Promise<void> {
 
-    if (actionTypes.length === 0) {
+    const resolvedTypes = resolveActionTypes(actionTypes);
+    if (resolvedTypes.length === 0) {
       await this._waitActionCondition(
         (actions) => actions.size === 0,
         {
@@ -5311,7 +5312,7 @@ export class Store<St> {
     } else {
       await this._waitActionCondition(
         (actionsInProgress) => {
-          for (const actionType of actionTypes) {
+          for (const actionType of resolvedTypes) {
             if (Array.from(actionsInProgress).some(action => action.constructor === actionType)) return false;
           }
           return true;
@@ -5375,15 +5376,15 @@ export class Store<St> {
    * You should only use this method in tests.
    */
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }
   ): Promise<KissAction<St> | null>;
   async waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     {
       timeoutMillis = null,
       onTimeout,
@@ -5393,12 +5394,13 @@ export class Store<St> {
     } = {}
   ): Promise<KissAction<St> | null> {
 
+    const resolvedTypes = resolveActionTypes(actionTypes);
     const {triggerAction} = await this._waitActionCondition(
       //
       (actionsInProgress, triggerAction) => {
 
         // If the triggerAction is one of the actionTypes,
-        if ((triggerAction !== null) && actionTypes.includes(triggerAction.constructor as any)) {
+        if ((triggerAction !== null) && resolvedTypes.some(type => type === triggerAction.constructor)) {
           // If the actions in progress do not contain the triggerAction, then the triggerAction has finished.
           // Otherwise, the triggerAction has just been dispatched, which is not what we want.
           const isFinished = !Array.from(actionsInProgress).includes(triggerAction);
@@ -5569,17 +5571,17 @@ export class Store<St> {
 }
 
 class Mocks<St> {
-  private mocks: Map<new (...args: any[]) => KissAction<St>, (action: any) => KissAction<St> | null> = new Map();
+  private mocks: Map<ActionType<KissAction<St>>, (action: any) => KissAction<St> | null> = new Map();
 
   add<T extends KissAction<St>>(
-    actionType: new (...args: any[]) => T,
+    actionType: ActionType<T>,
     mockFunction: ((action: T) => KissAction<St> | null) | null): void {
     // A `null` mock function means the dispatch is aborted.
-    this.mocks.set(actionType, mockFunction ?? (() => null));
+    this.mocks.set(resolveActionType(actionType), mockFunction ?? (() => null));
   }
 
-  remove(actionType: new (...args: any[]) => KissAction<St>): void {
-    this.mocks.delete(actionType);
+  remove(actionType: ActionType<KissAction<St>>): void {
+    this.mocks.delete(resolveActionType(actionType));
   }
 
   clear(): void {
@@ -5587,8 +5589,8 @@ class Mocks<St> {
   }
 
   get<T extends KissAction<St>>(
-    actionType: new (...args: any[]) => T): ((action: T) => KissAction<St> | null) | undefined {
-    return this.mocks.get(actionType);
+    actionType: ActionType<T>): ((action: T) => KissAction<St> | null) | undefined {
+    return this.mocks.get(resolveActionType(actionType));
   }
 }
 
@@ -5609,11 +5611,6 @@ class PrintableSet<T> extends Set<T> {
  * days), by chaining timers. A delay of `Infinity` never fires. Returns a function that cancels
  * the timeout.
  */
-/** Returns the given action type as an array with one type, or the given array of types. */
-function _toTypeArray<T>(type: T | readonly T[]): readonly T[] {
-  return Array.isArray(type) ? type : [type as T];
-}
-
 /** True if both arrays have the same action types, in the same order. */
 function _isSameTypeArray(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((type, i) => type === b[i]);

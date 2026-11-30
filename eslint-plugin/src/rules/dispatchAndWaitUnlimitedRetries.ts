@@ -1,3 +1,4 @@
+import { definitionOfFactory, tsDefinitionOfFactory } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { classDeclarationOf } from '../actions.js';
 import {
@@ -148,6 +149,23 @@ function unlimitedRetriesOf(
   context: Context,
   typeInfo: TypeInfo | null,
 ): { className: string, option: string } | null {
+  let candidate = unwrap(action);
+  if (candidate.type === AST_NODE_TYPES.Identifier) {
+    const def = ASTUtils.findVariable(context.sourceCode.getScope(candidate), candidate.name)?.defs[0];
+    if (def?.type === 'Variable' && def.node.init) candidate = unwrap(def.node.init);
+  }
+  if (candidate.type === AST_NODE_TYPES.CallExpression) {
+    const definition = definitionOfFactory(candidate.callee, context, typeInfo);
+    const name = context.sourceCode.getText(candidate.callee);
+    if (definition) {
+      const option = unlimitedRetryCheckInternetOfClass(definition, context, typeInfo) ? UNLIMITED_RETRY_CHECK_INTERNET : retryOfClass(definition, context, typeInfo)?.unlimited;
+      return option ? {className: name, option} : null;
+    }
+    if (typeInfo) {
+      const source = tsDefinitionOfFactory(typeInfo.services.esTreeNodeToTSNodeMap.get(candidate.callee), typeInfo);
+      if (source) { const result = unlimitedRetriesOfType(typeInfo.checker.getTypeAtLocation(source)); return result ? {...result, className: name} : null; }
+    }
+  }
   if (typeInfo) {
     const type = typeInfo.checker.getTypeAtLocation(typeInfo.services.esTreeNodeToTSNodeMap.get(action));
     return type.isUnion() ? null : unlimitedRetriesOfType(type);

@@ -1,3 +1,4 @@
+import { ActionNode, ActionMethod, ActionProperty } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { isUnlimitedRetryCheckInternetOn } from '../actionFeatures.js';
 import {
@@ -57,7 +58,7 @@ export default createRule({
   create(context) {
     const typeInfo = getTypeInfo(context);
 
-    const checkClass = (classNode: TSESTree.ClassDeclaration | TSESTree.ClassExpression) => {
+    const checkClass = (classNode: ActionNode) => {
       const retry = findProperty(classNode, 'retry');
       const unlimited = findProperty(classNode, 'unlimitedRetryCheckInternet');
       const properties = [
@@ -70,7 +71,7 @@ export default createRule({
 
       const reduce = findMethod(classNode, 'reduce');
       if (!reduce || !reduce.value.body) return;
-      if (!isKissActionClass(classNode, typeInfo)) return;
+      if (!isKissActionClass(classNode, typeInfo, context)) return;
       if (isAsyncMethod(reduce, context, typeInfo)) return;
 
       for (const {property, name, messageId} of properties) {
@@ -85,6 +86,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -92,7 +94,7 @@ export default createRule({
 });
 
 /** False only for `retry = { on: false }` (and `retry = undefined` or `null`). */
-function isRetryOn(retry: TSESTree.PropertyDefinition): boolean {
+function isRetryOn(retry: ActionProperty): boolean {
   if (!retry.value) return false;
   const value = unwrap(retry.value);
   if (value.type === AST_NODE_TYPES.Literal && value.value === null) return false;
@@ -110,9 +112,16 @@ function isRetryOn(retry: TSESTree.PropertyDefinition): boolean {
 /** Removes a class member, with its line if it's alone in it. */
 function removeMember(
   fixer: TSESLint.RuleFixer,
-  member: TSESTree.ClassElement,
+  member: TSESTree.ClassElement | ActionProperty,
   context: Readonly<TSESLint.RuleContext<string, readonly unknown[]>>,
 ): TSESLint.RuleFix {
+  if (member.type === AST_NODE_TYPES.Property) {
+    const next = context.sourceCode.getTokenAfter(member);
+    if (next?.value === ',') return fixer.removeRange([member.range[0], next.range[1]]);
+    const previous = context.sourceCode.getTokenBefore(member);
+    if (previous?.value === ',') return fixer.removeRange([previous.range[0], member.range[1]]);
+    return fixer.remove(member);
+  }
   const text = context.sourceCode.getText();
   let start = member.range[0];
   let end = member.range[1];
@@ -132,7 +141,7 @@ function removeMember(
  * returns a function. Only when `reduce` has no declared return type, which would also need to change.
  */
 function makeAsyncFix(
-  reduce: TSESTree.MethodDefinition,
+  reduce: ActionMethod,
   context: Readonly<TSESLint.RuleContext<string, readonly unknown[]>>,
 ): ((fixer: TSESLint.RuleFixer) => TSESLint.RuleFix[]) | null {
   if (reduce.value.returnType || memberName(reduce) !== 'reduce') return null;

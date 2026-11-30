@@ -1,4 +1,5 @@
-import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
+import { ActionMethod } from '../functionActions.js';
+import { AST_NODE_TYPES, TSESLint } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { ClassNode, hasAwait, intrinsicName, isActionClass, mayBeThenable } from '../actionMethods.js';
 import { createRule, findMethod, getTypeInfo, TypeInfo, walk } from '../utils.js';
@@ -54,6 +55,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -64,12 +66,12 @@ export default createRule({
  * True if `after` is async, or its declared return type has a `Promise`, or (with type
  * information) it returns a promise (or may return one).
  */
-function returnsPromise(method: TSESTree.MethodDefinition, context: Context, typeInfo: TypeInfo | null): boolean {
+function returnsPromise(method: ActionMethod, context: Context, typeInfo: TypeInfo | null): boolean {
   if (method.value.async) return true;
   const returnType = method.value.returnType;
   if (returnType && /\b(Promise|PromiseLike)\s*</.test(context.sourceCode.getText(returnType))) return true;
   if (!typeInfo || !method.value.body) return false;
-  const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(method) as ts.MethodDeclaration;
+  const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(method.value) as ts.FunctionLikeDeclaration;
   const signature = typeInfo.checker.getSignatureFromDeclaration(tsNode);
   if (!signature) return false;
   const type = typeInfo.checker.getReturnTypeOfSignature(signature);
@@ -80,7 +82,7 @@ function returnsPromise(method: TSESTree.MethodDefinition, context: Context, typ
 
 /** Removes `async`. Only when `after` has no `await`, no declared return type, and returns no value. */
 function removeAsyncFix(
-  method: TSESTree.MethodDefinition,
+  method: ActionMethod,
   context: Context,
 ): ((fixer: TSESLint.RuleFixer) => TSESLint.RuleFix) | null {
   const body = method.value.body;

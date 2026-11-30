@@ -1,3 +1,4 @@
+import { definitionOfFactory, tsDefinitionOfFactory } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { actionKindOfClassReference, classDeclarationOf } from '../actions.js';
@@ -107,7 +108,7 @@ function isWaitingMethod(callee: TSESTree.Expression, context: Context): string 
 function isInsideOwnClass(node: TSESTree.Node, classRef: TSESTree.Expression, context: Context): boolean {
   const expression = unwrap(classRef);
   if (expression.type !== AST_NODE_TYPES.Identifier) return false;
-  const classNode = classDeclarationOf(expression, context);
+  const classNode = definitionOfFactory(expression, context, null) ?? classDeclarationOf(expression, context);
   if (!classNode) return false;
   for (let parent = node.parent; parent; parent = parent.parent) {
     if (parent === classNode) return true;
@@ -122,7 +123,21 @@ function isInsideOwnClass(node: TSESTree.Node, classRef: TSESTree.Expression, co
  */
 function mayBecomeAsync(classRef: TSESTree.Expression, context: Context, typeInfo: TypeInfo | null): boolean {
   const expression = unwrap(classRef);
+  const definition = definitionOfFactory(expression, context, typeInfo);
+  if (definition) {
+    const chain = classChain(definition, context);
+    const retry = findPropertyInChain(chain, 'retry');
+    return !!findMemberInChain(chain, 'wrapReduce') || unlimitedRetryCheckInternetOfClass(definition, context, typeInfo) ||
+      !!retry?.value && retryOf(context.sourceCode.getText(retry.value)).on;
+  }
   if (typeInfo) {
+    const source = tsDefinitionOfFactory(typeInfo.services.esTreeNodeToTSNodeMap.get(expression), typeInfo);
+    if (source) {
+      const type = typeInfo.checker.getTypeAtLocation(source);
+      const retry = initializerTextOf(type, 'retry');
+      const unlimited = initializerTextOf(type, 'unlimitedRetryCheckInternet');
+      return isDeclaredByUser(type, 'wrapReduce') || retry !== null && retryOf(retry).on || unlimited !== null && isUnlimitedRetryCheckInternetOn(unlimited);
+    }
     if (hasSubclasses(classRef, null, context, typeInfo)) return true;
     const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(expression);
     const classType = typeInfo.checker.getTypeAtLocation(tsNode);

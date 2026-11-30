@@ -35,7 +35,7 @@ export default createRule({
     const checkClass = (classNode: ClassNode) => {
       const after = findMethod(classNode, 'after');
       const body = after?.value.body;
-      if (!body) return;
+      if (!body || body.type !== AST_NODE_TYPES.BlockStatement) return;
       if (!isActionClass(classNode, context, typeInfo)) return;
 
       walk(body, (node) => {
@@ -46,6 +46,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };

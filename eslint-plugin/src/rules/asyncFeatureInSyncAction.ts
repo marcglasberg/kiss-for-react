@@ -1,4 +1,5 @@
-import { TSESLint, TSESTree } from '@typescript-eslint/utils';
+import { ActionProperty, superClassOf, isFunctionActionDefinition } from '../functionActions.js';
+import { AST_NODE_TYPES, TSESLint } from '@typescript-eslint/utils';
 import {
   ClassNode,
   classChain,
@@ -63,7 +64,7 @@ export default createRule({
     if (isTestFile(context)) return {};
     const typeInfo = getTypeInfo(context);
 
-    const report = (property: TSESTree.PropertyDefinition, name: 'nonReentrant' | 'checkInternet') => {
+    const report = (property: ActionProperty, name: 'nonReentrant' | 'checkInternet') => {
       context.report({
         node: property.key,
         messageId: name,
@@ -82,8 +83,8 @@ export default createRule({
       const reportCheckInternet = !!checkInternet && isSet(checkInternet);
       if (!reportNonReentrant && !reportCheckInternet) return;
 
-      if (!classNode.superClass) return;
-      if (typeInfo && !isKissActionClass(classNode, typeInfo)) return;
+      if (classNode.type === AST_NODE_TYPES.ObjectExpression ? !isFunctionActionDefinition(classNode, context, typeInfo) : !superClassOf(classNode)) return;
+      if (typeInfo && !isKissActionClass(classNode, typeInfo, context)) return;
       if (reduceKind(classNode, context, typeInfo) !== 'sync') return;
       const features = featuresOf(classNode, context, typeInfo);
       if (features.overridesBeforeOrWrapReduce) return;
@@ -95,6 +96,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };

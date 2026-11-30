@@ -1,4 +1,5 @@
-import { TSESLint } from '@typescript-eslint/utils';
+import { superClassOf, isFunctionActionDefinition } from '../functionActions.js';
+import { AST_NODE_TYPES, TSESLint } from '@typescript-eslint/utils';
 import {
   ClassNode,
   classChain,
@@ -72,11 +73,11 @@ export default createRule({
       if (unlimitedRetryCheckInternetOfClass(classNode, context, typeInfo)) return;
       if (usesThrottleOrFresh(classNode, context, typeInfo)) return;
 
-      const override = needsOverrideKeyword(classNode, typeInfo) || retry.override ? 'override ' : '';
+      const override = needsOverrideKeyword(classNode, typeInfo) || ('override' in retry && retry.override) ? 'override ' : '';
       context.report({
         node: retry.key,
         messageId: 'missingNonReentrant',
-        suggest: [{
+        suggest: classNode.type === AST_NODE_TYPES.ObjectExpression ? [] : [{
           messageId: 'addNonReentrant',
           fix: (fixer) => fixer.insertTextAfter(retry, `\n${indentationOf(retry, context)}${override}nonReentrant = true;`),
         }],
@@ -84,6 +85,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -96,9 +98,10 @@ export default createRule({
  * `nonReentrant` or `abortDispatch` (itself, or its superclasses).
  */
 function isRelevantAction(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
-  if (!classNode.superClass) return false;
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return isFunctionActionDefinition(classNode, context, typeInfo) && !findMemberInChain(classChain(classNode, context), 'nonReentrant') && !findMemberInChain(classChain(classNode, context), 'abortDispatch');
+  if (!superClassOf(classNode)) return false;
   if (typeInfo) {
-    if (!isKissActionClass(classNode, typeInfo)) return false;
+    if (!isKissActionClass(classNode, typeInfo, context)) return false;
     const type = instanceTypeOfClass(classNode, typeInfo);
     if (extendsClassNamed(type, 'OptimisticCommand', typeInfo.checker)) return false;
     if (extendsClassNamed(type, 'OptimisticSync', typeInfo.checker)) return false;

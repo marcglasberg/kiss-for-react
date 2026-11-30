@@ -1,4 +1,5 @@
 'use client';
+import { ActionType, AbstractActionType } from './ActionType';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/with-selector';
 import { UserException } from './UserException';
@@ -762,7 +763,7 @@ export function useDispatchSync(): (action: KissAction<any>) => void {
  * of hooks: when the first hook returns true, the second one is not called. An empty array
  * returns false. A `statusKey` applies to all the types in the array.
  */
-export function useIsWaiting(type: (abstract new (...args: any[]) => KissAction<any>) | readonly (abstract new (...args: any[]) => KissAction<any>)[], options?: StatusOptions): boolean {
+export function useIsWaiting(type: AbstractActionType<KissAction<any>> | readonly AbstractActionType<KissAction<any>>[], options?: StatusOptions): boolean {
   const store = useStoreFromContext<any>();
   const statusKey = options?.statusKey;
   // An array written inline is a new array in each render, so this callback is also new in each
@@ -879,7 +880,7 @@ export function useConfiguration<C = unknown>(): C {
  * Pass an array of types to know if ANY of them failed: `useIsFailed([LoadUser, LoadPosts])`.
  * An empty array returns false. A `statusKey` applies to all the types in the array.
  */
-export function useIsFailed(type: { new(...args: any[]): KissAction<any> } | readonly { new(...args: any[]): KissAction<any> }[], options?: StatusOptions): boolean {
+export function useIsFailed(type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions): boolean {
   const store = useStoreFromContext<any>();
   const statusKey = options?.statusKey;
   const getIsFailed = useCallback(() => store.isFailed(type, { statusKey }), [store, type, statusKey]);
@@ -905,7 +906,7 @@ export function useIsFailed(type: { new(...args: any[]): KissAction<any> } | rea
  * one: `useExceptionFor([LoadUser, LoadPosts])`. Put the most important type first. An empty
  * array returns `null`. A `statusKey` applies to all the types in the array.
  */
-export function useExceptionFor(type: { new(...args: any[]): KissAction<any> } | readonly { new(...args: any[]): KissAction<any> }[], options?: StatusOptions): UserException | null {
+export function useExceptionFor(type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions): UserException | null {
   const store = useStoreFromContext<any>();
   const statusKey = options?.statusKey;
   const getExceptionFor = useCallback(() => store.exceptionFor(type, { statusKey }), [store, type, statusKey]);
@@ -933,9 +934,9 @@ export function useExceptionFor(type: { new(...args: any[]): KissAction<any> } |
  *
  * Pass an array of types to clear all of them: `clearExceptionFor([LoadUser, LoadPosts])`.
  */
-export function useClearExceptionFor(): (type: { new(...args: any[]): KissAction<any> } | readonly { new(...args: any[]): KissAction<any> }[], options?: StatusOptions) => void {
+export function useClearExceptionFor(): (type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions) => void {
   const store = useStoreFromContext<any>();
-  return useMemo(() => (type: { new(...args: any[]): KissAction<any> } | readonly { new(...args: any[]): KissAction<any> }[], options?: StatusOptions) => {
+  return useMemo(() => (type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions) => {
     store.clearExceptionFor(type, options);
   }, [store]);
 }
@@ -1010,7 +1011,7 @@ export type SuspenseOptions = StatusOptions & {
  * rendered keeps its state while suspended. This is how React's Suspense works.
  */
 export function useSuspense(
-  type: (abstract new (...args: any[]) => KissAction<any>) | readonly (abstract new (...args: any[]) => KissAction<any>)[],
+  type: AbstractActionType<KissAction<any>> | readonly AbstractActionType<KissAction<any>>[],
   options?: SuspenseOptions,
 ): void {
   const store = useStoreFromContext<any>();
@@ -1176,7 +1177,7 @@ class StoreDispatchers<St> {
    * Pass an array of types to abort the actions of all of them: `abort([LoadUser, LoadPosts])`.
    */
   abort<T extends KissAction<St>>(
-    type: (abstract new (...args: any[]) => T) | readonly (abstract new (...args: any[]) => KissAction<St>)[],
+    type: AbstractActionType<T> | readonly AbstractActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): void {
     this.store.abort(type, options);
@@ -1590,7 +1591,7 @@ class StoreDispatchers<St> {
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    */
   async waitActionType(
-    actionType: { new(...args: any[]): KissAction<St> },
+    actionType: ActionType<KissAction<St>>,
     {
       completeImmediately = false,
       timeoutMillis = null,
@@ -1642,7 +1643,7 @@ class StoreDispatchers<St> {
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    */
   async waitAllActionTypes(
-    actionTypes: { new(...args: any[]): KissAction<any> }[],
+    actionTypes: readonly ActionType<KissAction<any>>[],
     {
       completeImmediately = false,
       timeoutMillis = null,
@@ -1701,15 +1702,15 @@ class StoreDispatchers<St> {
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    */
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }
   ): Promise<KissAction<St> | null>;
   async waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     {
       timeoutMillis = null,
       onTimeout,

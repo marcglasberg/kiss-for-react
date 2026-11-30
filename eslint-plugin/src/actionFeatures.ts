@@ -1,7 +1,8 @@
+import { ActionNode, ActionProperty, ObjectMember, actionMembers, superClassOf } from './functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from './actions.js';
-import { classInstanceType, findMethod, isAsyncMethod, isThenable, kissImportName, memberName, TypeInfo, unwrap, isAnyOrUnknown } from './utils.js';
+import { classInstanceType, findMethod, findProperty, isAsyncMethod, isThenable, kissImportName, memberName, TypeInfo, unwrap, isAnyOrUnknown } from './utils.js';
 
 // Helpers for the rules about action features: `nonReentrant`, `retry`, `checkInternet`,
 // `unlimitedRetryCheckInternet`, `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush`,
@@ -9,7 +10,7 @@ import { classInstanceType, findMethod, isAsyncMethod, isThenable, kissImportNam
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
 
-export type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
+export type ClassNode = ActionNode;
 
 // TypeScript flags (their values are stable across TypeScript versions).
 const SYMBOL_FLAGS_ALIAS = 2097152; // ts.SymbolFlags.Alias
@@ -38,13 +39,14 @@ export interface ClassChain {
 }
 
 export function classChain(classNode: ClassNode, context: Context): ClassChain {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return { classes: [classNode], end: 'KissAction' };
   const classes: ClassNode[] = [];
   const seen = new Set<TSESTree.Node>();
   let current: ClassNode | null = classNode;
   while (current && !seen.has(current)) {
     seen.add(current);
     classes.push(current);
-    const superClass: TSESTree.Expression | null = current.superClass;
+    const superClass: TSESTree.Expression | null = superClassOf(current);
     if (!superClass) break;
     const kissName = kissClassName(superClass, context);
     if (kissName) return {classes, end: kissName};
@@ -63,9 +65,10 @@ function kissClassName(node: TSESTree.Node, context: Context): KissClassName | n
 }
 
 /** The first non-static member (method, getter or property) with this name, in the classes of the chain. */
-export function findMemberInChain(chain: ClassChain, name: string): TSESTree.ClassElement | null {
+export function findMemberInChain(chain: ClassChain, name: string): TSESTree.ClassElement | ObjectMember | null {
   for (const classNode of chain.classes) {
-    for (const member of classNode.body.body) {
+    for (const member of actionMembers(classNode)) {
+      if (member.type === AST_NODE_TYPES.Property && memberName(member) === name) return member;
       if ((member.type === AST_NODE_TYPES.MethodDefinition || member.type === AST_NODE_TYPES.PropertyDefinition ||
           member.type === AST_NODE_TYPES.TSAbstractMethodDefinition || member.type === AST_NODE_TYPES.TSAbstractPropertyDefinition) &&
         !member.static && memberName(member) === name) return member;
@@ -75,13 +78,8 @@ export function findMemberInChain(chain: ClassChain, name: string): TSESTree.Cla
 }
 
 /** The first non-static property with this name (that is not `declare`), in the classes of the chain. */
-export function findPropertyInChain(chain: ClassChain, name: string): TSESTree.PropertyDefinition | null {
-  for (const classNode of chain.classes) {
-    for (const member of classNode.body.body) {
-      if (member.type === AST_NODE_TYPES.PropertyDefinition && !member.static && !member.declare &&
-        memberName(member) === name) return member;
-    }
-  }
+export function findPropertyInChain(chain: ClassChain, name: string): ActionProperty | null {
+  for (const node of chain.classes) { const member = findProperty(node, name); if (member) return member; }
   return null;
 }
 
@@ -157,8 +155,8 @@ export function reduceKind(classNode: ClassNode, context: Context, typeInfo: Typ
     return 'sync';
   }
   const chain = classChain(classNode, context);
-  const reduce = findMemberInChain(chain, 'reduce');
-  if (!reduce || reduce.type !== AST_NODE_TYPES.MethodDefinition) return 'unknown';
+  const reduce = chain.classes.map(node => findMethod(node, 'reduce')).find(Boolean);
+  if (!reduce) return 'unknown';
   return isAsyncMethod(reduce, context, null) ? 'async' : 'sync';
 }
 
@@ -166,7 +164,7 @@ export function reduceKind(classNode: ClassNode, context: Context, typeInfo: Typ
 // Property values.
 
 /** True if the property's value is not `null` or `undefined` (and it has a value). */
-export function isSet(property: TSESTree.PropertyDefinition): boolean {
+export function isSet(property: ActionProperty): boolean {
   if (!property.value) return false;
   const value = unwrap(property.value);
   return !(value.type === AST_NODE_TYPES.Literal && value.value === null) &&
@@ -174,7 +172,7 @@ export function isSet(property: TSESTree.PropertyDefinition): boolean {
 }
 
 /** True if the property's value is `true`. */
-export function isTrue(property: TSESTree.PropertyDefinition): boolean {
+export function isTrue(property: ActionProperty): boolean {
   if (!property.value) return false;
   const value = unwrap(property.value);
   return value.type === AST_NODE_TYPES.Literal && value.value === true;
@@ -230,6 +228,13 @@ export function unlimitedRetryCheckInternetOfClass(classNode: ClassNode, context
 
 /** Removes a class member, with its line if it's alone in it. */
 export function removeMember(fixer: TSESLint.RuleFixer, member: TSESTree.Node, context: Context): TSESLint.RuleFix {
+  if (member.type === AST_NODE_TYPES.Property) {
+    const next = context.sourceCode.getTokenAfter(member);
+    if (next?.value === ',') return fixer.removeRange([member.range[0], next.range[1]]);
+    const previous = context.sourceCode.getTokenBefore(member);
+    if (previous?.value === ',') return fixer.removeRange([previous.range[0], member.range[1]]);
+    return fixer.remove(member);
+  }
   const text = context.sourceCode.getText();
   let start = member.range[0];
   let end = member.range[1];
@@ -255,6 +260,7 @@ export function indentationOf(node: TSESTree.Node, context: Context): string {
  * uses `noImplicitOverride`, or when some member of the class already uses it.
  */
 export function needsOverrideKeyword(classNode: ClassNode, typeInfo: TypeInfo | null): boolean {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return false;
   if (typeInfo?.services.program.getCompilerOptions().noImplicitOverride) return true;
   return classNode.body.body.some((member) => 'override' in member && member.override === true);
 }

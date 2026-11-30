@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+* Added `function-action-return-types` (warning): return annotations on function-action
+  reducers, getters, `abortReduce`, `shouldRetry`, and `createPollingAction`. Class actions
+  are excluded. No speculative type annotations are inserted.
+  Factory returns are inferred with configured creators (redundant annotations warn)
+  and explicitly annotated with the direct `createAction` export (missing annotations warn).
+  Other overridden callbacks warn when their returned value depends on `this`.
+  Kiss also reports annotations hiding types with `any` and, with type information,
+  indirect circular inference in function factories.
+* Added `function-action-definition` (error): wrong factory identity and lexical `this`
+  in arrow callbacks. Shared action analysis follows configured creators and factories,
+  including application configuration imports when type information is available.
+
 ## 1.3.1
 
 * `no-state-mutation` (error by default) now checks `this` in state instance methods,

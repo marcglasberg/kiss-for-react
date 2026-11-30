@@ -1,3 +1,4 @@
+import { ActionNode, ActionMethod, ActionProperty, isFunctionActionDefinition } from './functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from './actions.js';
@@ -7,7 +8,7 @@ import { findMethod, findProperty, isAsyncMethod, isKissActionClass, isThenable,
 // `after`, `abortDispatch`, `wrapReduce`.
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
-export type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
+export type ClassNode = ActionNode;
 
 /**
  * True if the class is a Kiss action. Like `isKissActionClass`, but without type information it
@@ -15,10 +16,11 @@ export type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
  * their superclasses in this file reach a class imported from 'kiss-for-react'.
  */
 export function isActionClass(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return isFunctionActionDefinition(classNode, context, typeInfo);
   if (isKissActionClass(classNode, typeInfo)) return true;
   if (typeInfo) return false;
   const seen = new Set<TSESTree.Node>();
-  let current: ClassNode | null = classNode;
+  let current: TSESTree.ClassDeclaration | TSESTree.ClassExpression | null = classNode;
   while (current?.superClass && !seen.has(current)) {
     seen.add(current);
     const superClass: TSESTree.Expression = current.superClass;
@@ -36,7 +38,7 @@ export function sameFileClassChain(classNode: ClassNode, context: Context): Clas
   let current: ClassNode | null = classNode;
   while (current && !chain.includes(current)) {
     chain.push(current);
-    const superClass: TSESTree.Expression | null = current.superClass;
+    const superClass: TSESTree.Expression | null = current.type === AST_NODE_TYPES.ObjectExpression ? null : current.superClass;
     current = superClass?.type === AST_NODE_TYPES.Identifier ? classDeclarationOf(superClass, context) : null;
   }
   return chain;
@@ -80,7 +82,7 @@ export function isUnsetValue(value: TSESTree.Expression | null): boolean {
  * The most derived declaration of the property, in the class or its superclasses in this file.
  * Null if not found.
  */
-function sameFileProperty(classNode: ClassNode, name: string, context: Context): TSESTree.PropertyDefinition | null {
+function sameFileProperty(classNode: ClassNode, name: string, context: Context): ActionProperty | null {
   for (const node of sameFileClassChain(classNode, context)) {
     const property = findProperty(node, name);
     if (property) return property;
@@ -226,7 +228,7 @@ function extendsKissClass(classNode: ClassNode, name: string, context: Context, 
     return visit(instanceTypeOf(classNode, typeInfo), true);
   }
   for (const node of sameFileClassChain(classNode, context)) {
-    if (node.superClass && kissImportName(node.superClass, context) === name) return true;
+    if (node.type !== AST_NODE_TYPES.ObjectExpression && node.superClass && kissImportName(node.superClass, context) === name) return true;
   }
   return false;
 }
@@ -285,7 +287,7 @@ export function mutatesState(body: TSESTree.Node, param: string | null = null): 
  * The override of `name` declared in the class itself: a method, or a property with a function
  * (like `wrapReduce = (reduce) => ...`).
  */
-export function findOverride(classNode: ClassNode, name: string): TSESTree.MethodDefinition | TSESTree.PropertyDefinition | null {
+export function findOverride(classNode: ClassNode, name: string): ActionMethod | ActionProperty | null {
   const method = findMethod(classNode, name);
   if (method) return method;
   const property = findProperty(classNode, name);

@@ -1,5 +1,6 @@
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
+import { definitionOfFactory, tsDefinitionOfFactory } from './functionActions.js';
 import { findMethod, findProperty, isAsyncMethod, isThenable, TypeInfo, unwrap } from './utils.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
@@ -24,6 +25,15 @@ export const CHECK_INTERNET_REASON = 'it sets `checkInternet`, and the store che
  * `checkInternet`, since the store then checks the internet asynchronously before `before`.
  */
 export function actionKindOfExpression(action: TSESTree.Expression, context: Context, typeInfo: TypeInfo | null): ActionKind {
+  let value = unwrap(action);
+  if (value.type === AST_NODE_TYPES.Identifier) {
+    const def = ASTUtils.findVariable(context.sourceCode.getScope(value), value.name)?.defs[0];
+    if (def?.type === 'Variable' && def.node.init) value = unwrap(def.node.init);
+  }
+  if (value.type === AST_NODE_TYPES.CallExpression) {
+    const kind = functionActionKind(value.callee, context, typeInfo);
+    if (kind) return kind;
+  }
   if (typeInfo) {
     const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(action);
     return actionKindOfType(typeInfo.checker.getTypeAtLocation(tsNode), tsNode, typeInfo);
@@ -47,6 +57,8 @@ export function actionKindOfExpression(action: TSESTree.Expression, context: Con
  * `useIsWaiting(LoadUser)`.
  */
 export function actionKindOfClassReference(classRef: TSESTree.Expression, context: Context, typeInfo: TypeInfo | null): ActionKind {
+  const functionKind = functionActionKind(classRef, context, typeInfo);
+  if (functionKind) return functionKind;
   const expression = unwrap(classRef);
   if (typeInfo) {
     const tsNode = typeInfo.services.esTreeNodeToTSNodeMap.get(expression);
@@ -66,8 +78,8 @@ export function actionKindOfClassReference(classRef: TSESTree.Expression, contex
 }
 
 // With type information: looks at the members of the action's type.
-function actionKindOfType(type: ts.Type, location: ts.Node, {checker}: TypeInfo): ActionKind {
-  const className = type.getSymbol()?.getName() ?? checker.typeToString(type);
+function actionKindOfType(type: ts.Type, location: ts.Node, {checker}: TypeInfo, factoryName?: string): ActionKind {
+  const className = factoryName ?? type.getSymbol()?.getName() ?? checker.typeToString(type);
 
   // A member declared in KissAction itself is the default.
   const isOwnMember = (symbol: ts.Symbol | undefined) =>
@@ -79,7 +91,7 @@ function actionKindOfType(type: ts.Type, location: ts.Node, {checker}: TypeInfo)
   // True, false, or null if not known.
   const returnsPromise = (name: string): boolean | null => {
     const symbol = type.getProperty(name);
-    if (!symbol) return null;
+    if (!symbol) return factoryName && name === 'before' ? false : null;
     if (!isOwnMember(symbol)) return false;
     const signatures = checker.getTypeOfSymbolAtLocation(symbol, location).getCallSignatures();
     if (signatures.length === 0) return null;
@@ -110,6 +122,28 @@ function actionKindOfType(type: ts.Type, location: ts.Node, {checker}: TypeInfo)
 
   if (reduceIsAsync === null || beforeIsAsync === null) return {kind: 'unknown'};
   return {kind: 'sync', className};
+}
+
+/** Source is required: KissAction is deliberately the factory's public return type. */
+export function functionActionKind(reference: TSESTree.Node, context: Context, info: TypeInfo | null): ActionKind | null {
+  const definition = definitionOfFactory(reference, context, info);
+  const name = reference.type === AST_NODE_TYPES.Identifier ? reference.name : context.sourceCode.getText(reference);
+  if (info) {
+    const source = definition ? info.services.esTreeNodeToTSNodeMap.get(definition) :
+      tsDefinitionOfFactory(info.services.esTreeNodeToTSNodeMap.get(reference), info);
+    if (source) return actionKindOfType(info.checker.getTypeAtLocation(source), source, info, name);
+  }
+  if (!definition) return null;
+  const reduce = findMethod(definition, 'reduce');
+  if (!reduce) return { kind: 'unknown' };
+  if (isAsyncMethod(reduce, context, null)) return { kind: 'async', className: name, reason: REDUCE_REASON };
+  const before = findMethod(definition, 'before');
+  if (before && isAsyncMethod(before, context, null)) return { kind: 'async', className: name, reason: BEFORE_REASON };
+  const internet = findProperty(definition, 'checkInternet');
+  if (internet?.value && !['undefined', 'null'].includes(context.sourceCode.getText(internet.value)))
+    return { kind: 'async', className: name, reason: CHECK_INTERNET_REASON };
+  if (definition.properties.some(property => property.type === AST_NODE_TYPES.SpreadElement)) return { kind: 'unknown' };
+  return { kind: 'sync', className: name };
 }
 
 // Without type information: the class and its superclasses must be declared in this file.

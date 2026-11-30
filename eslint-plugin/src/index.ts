@@ -1,4 +1,6 @@
 import type { TSESLint } from '@typescript-eslint/utils';
+import functionActionReturnTypes from './rules/functionActionReturnTypes.js';
+import functionActionDefinition from './rules/functionActionDefinition.js';
 import actionFileNameEndsWithAction from './rules/actionFileNameEndsWithAction.js';
 import actionFileNameStartsWithAction from './rules/actionFileNameStartsWithAction.js';
 import actionNameEndsWithAction from './rules/actionNameEndsWithAction.js';
@@ -61,6 +63,8 @@ import waitConditionWithoutTimeout from './rules/waitConditionWithoutTimeout.js'
 import waitFailNeverMatches from './rules/waitFailNeverMatches.js';
 
 const rules = {
+  'function-action-return-types': functionActionReturnTypes,
+  'function-action-definition': functionActionDefinition,
   'no-new-object-in-use-select': noNewObjectInUseSelect,
   'new-values-in-use-object': newValuesInUseObject,
   'avoid-use-all-state': avoidUseAllState,
@@ -147,6 +151,8 @@ plugin.configs.recommended = {
   name: 'kiss-for-react/recommended',
   plugins: {'kiss-for-react': plugin as unknown as TSESLint.FlatConfig.Plugin},
   rules: {
+    'kiss-for-react/function-action-return-types': 'warn',
+    'kiss-for-react/function-action-definition': 'error',
     'kiss-for-react/no-new-object-in-use-select': 'error',
     'kiss-for-react/new-values-in-use-object': 'warn',
     'kiss-for-react/avoid-use-all-state': 'warn',

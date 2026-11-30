@@ -1,3 +1,4 @@
+import { ActionMethod } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { ClassNode, intrinsicName, isActionClass, mutatesState } from '../actionMethods.js';
@@ -68,6 +69,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -96,7 +98,7 @@ function isUnchangedStateFunction(expression: TSESTree.Expression): boolean {
 }
 
 /** True if `return null` compiles: `reduce` has no declared return type, or it accepts `null`. */
-function acceptsNull(reduce: TSESTree.MethodDefinition, isAsync: boolean, context: Context, typeInfo: TypeInfo | null): boolean {
+function acceptsNull(reduce: ActionMethod, isAsync: boolean, context: Context, typeInfo: TypeInfo | null): boolean {
   const returnType = reduce.value.returnType;
   if (!returnType) return true;
   if (!typeInfo) return /\bnull\b/.test(context.sourceCode.getText(returnType));

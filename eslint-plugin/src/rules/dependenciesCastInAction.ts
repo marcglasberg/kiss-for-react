@@ -1,5 +1,6 @@
+import { enclosingAction, isAbstractAction } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESTree } from '@typescript-eslint/utils';
-import { createRule, enclosingClass, getTypeInfo, isTestFile, unwrap } from '../utils.js';
+import { createRule, getTypeInfo, isTestFile, unwrap } from '../utils.js';
 import { isActionClass } from '../errors.js';
 import { kissObjectKind } from '../storeUsage.js';
 
@@ -50,6 +51,8 @@ export default createRule({
       cast:
         '`store.{{name}}` is cast here. Declare a typed getter once, in your base action, like ' +
         '`get {{getter}}() { return this.store.{{name}} as {{type}}; }`, and use `this.{{getter}}` in all your actions.',
+      functionCast:
+        '`store.{{name}}` is cast here. Put the typed dependency access in an ordinary shared helper and call it from your function actions.',
     },
   },
   defaultOptions: [],
@@ -68,12 +71,12 @@ export default createRule({
       if (!(name in GETTERS)) return;
       if (kissObjectKind(member.object, context, typeInfo) !== 'store') return;
 
-      const classNode = enclosingClass(node);
-      if (!classNode || classNode.abstract || !isActionClass(classNode, context, typeInfo)) return;
+      const classNode = enclosingAction(node, context, typeInfo);
+      if (!classNode || isAbstractAction(classNode) || !isActionClass(classNode, context, typeInfo)) return;
 
       context.report({
         node,
-        messageId: 'cast',
+        messageId: classNode.type === AST_NODE_TYPES.ObjectExpression ? 'functionCast' : 'cast',
         data: {name, getter: GETTERS[name], type: context.sourceCode.getText(node.typeAnnotation)},
       });
     };

@@ -1,3 +1,4 @@
+import { isFunctionActionDefinition } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { asyncReducerOf } from './asyncReducers.js';
@@ -270,6 +271,8 @@ class StateAnalysis {
       if (current.type === AST_NODE_TYPES.ArrowFunctionExpression) continue;
       if (current.type === AST_NODE_TYPES.FunctionExpression) {
         const method = current.parent;
+        if (method?.type === AST_NODE_TYPES.Property && method.parent.type === AST_NODE_TYPES.ObjectExpression)
+          return isFunctionActionDefinition(method.parent, this.context, this.typeInfo);
         if (method?.type !== AST_NODE_TYPES.MethodDefinition || method.static || method.value !== current) return false;
         return this.isActionClass(method.parent.parent);
       }
@@ -384,6 +387,8 @@ class StateAnalysis {
     // The function returned by an async `reduce`.
     if (fn.type === AST_NODE_TYPES.ArrowFunctionExpression) {
       for (let current: TSESTree.Node | undefined = parent; current; current = current.parent) {
+        if (current.type === AST_NODE_TYPES.Property && current.parent.type === AST_NODE_TYPES.ObjectExpression)
+          return !!asyncReducerOf(current.parent, this.context, this.typeInfo)?.returnedFunctions.includes(fn);
         if (current.type === AST_NODE_TYPES.MethodDefinition) {
           const classNode = current.parent.parent;
           return !!asyncReducerOf(classNode, this.context, this.typeInfo)?.returnedFunctions.includes(fn);

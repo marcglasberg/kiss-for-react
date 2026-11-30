@@ -1,3 +1,4 @@
+import { actionMembers, actionNameNode, superClassOf, isAbstractAction, isFunctionActionDefinition } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import {
   ClassNode,
@@ -117,14 +118,15 @@ export default createRule({
     const typeInfo = getTypeInfo(context);
 
     const checkClass = (classNode: ClassNode) => {
-      if (classNode.abstract || !classNode.superClass) return;
+      if (isAbstractAction(classNode)) return;
+      if (classNode.type === AST_NODE_TYPES.ObjectExpression ? !isFunctionActionDefinition(classNode, context, typeInfo) : !superClassOf(classNode)) return;
       const kind = keyKindWithoutKey(classNode, context, typeInfo);
       if (kind === null) return;
 
       const fields = fieldsOf(classNode);
       if (fields.length === 0) return;
 
-      const name = classNode.id?.name ?? 'This action';
+      const name = actionNameNode(classNode)?.name ?? 'This action';
       const method = KEY_METHODS[kind][0];
       const values = fields.map((field) => `this.${field.name}`);
       const returned = values.length === 1 ? values[0] : `[${values.join(', ')}]`;
@@ -132,10 +134,10 @@ export default createRule({
       const after = fields.reduce<TSESTree.Node>((last, field) => field.member.range[1] > last.range[1] ? field.member : last, fields[0].member);
 
       context.report({
-        node: classNode.id ?? classNode.superClass,
+        node: actionNameNode(classNode) ?? superClassOf(classNode) ?? classNode,
         messageId: MESSAGE_IDS[kind],
         data: {action: name},
-        suggest: [{
+        suggest: classNode.type === AST_NODE_TYPES.ObjectExpression ? [] : [{
           messageId: 'addKeyParams',
           data: {method, fields: values.map((value) => `\`${value}\``).join(', ')},
           fix: (fixer) => fixer.insertTextAfter(after,
@@ -145,6 +147,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -170,7 +173,7 @@ function keyKindWithoutKey(classNode: ClassNode, context: Context, typeInfo: Typ
       extendsClassNamed(type, 'OptimisticSyncWithPush', typeInfo.checker)) ? 'optimisticSync'
       : extendsClassNamed(type, 'LoadPages', typeInfo.checker) ? 'loadPages'
       : (extendsClassNamed(type, 'OptimisticCommand', typeInfo.checker) ||
-        (extendsClassNamed(type, 'KissAction', typeInfo.checker) &&
+        ((classNode.type === AST_NODE_TYPES.ObjectExpression || extendsClassNamed(type, 'KissAction', typeInfo.checker)) &&
           (initializerTextOf(type, 'nonReentrant')?.trim() === 'true' ||
             unlimitedRetryCheckInternetOfClass(classNode, context, typeInfo)))) ? 'nonReentrant' : null;
     declares = (name) => isDeclaredByUser(type, name);
@@ -195,7 +198,7 @@ function keyKindWithoutKey(classNode: ClassNode, context: Context, typeInfo: Typ
  */
 function fieldsOf(classNode: ClassNode): { name: string, member: TSESTree.Node }[] {
   const fields: { name: string, member: TSESTree.Node }[] = [];
-  for (const member of classNode.body.body) {
+  for (const member of actionMembers(classNode)) {
     if (member.type === AST_NODE_TYPES.MethodDefinition && member.kind === 'constructor') {
       for (const param of member.value.params) {
         if (param.type !== AST_NODE_TYPES.TSParameterProperty) continue;
@@ -203,11 +206,11 @@ function fieldsOf(classNode: ClassNode): { name: string, member: TSESTree.Node }
         if (target.type === AST_NODE_TYPES.Identifier) fields.push({name: target.name, member});
       }
     }
-    if (member.type === AST_NODE_TYPES.PropertyDefinition && !member.static) {
+    if ((member.type === AST_NODE_TYPES.PropertyDefinition && !member.static || member.type === AST_NODE_TYPES.Property && member.kind === 'init')) {
       const value = member.value;
       if (value && (value.type === AST_NODE_TYPES.ArrowFunctionExpression || value.type === AST_NODE_TYPES.FunctionExpression)) continue;
       const name = member.key.type === AST_NODE_TYPES.PrivateIdentifier ? `#${member.key.name}` : memberName(member);
-      if (name && !KISS_PROPERTIES.includes(name) && !name.startsWith('_')) fields.push({name, member});
+      if (name && name !== 'type' && !KISS_PROPERTIES.includes(name) && !name.startsWith('_')) fields.push({name, member});
     }
   }
   return fields;

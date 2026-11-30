@@ -1,4 +1,5 @@
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
+import { functionActionKind } from '../actions.js';
 import {
   areInExclusiveBranches,
   dispatchedActions,
@@ -60,8 +61,10 @@ export default createRule({
         if (node.id.type !== AST_NODE_TYPES.Identifier || !node.init) return;
         if ((node.parent as TSESTree.VariableDeclaration).kind !== 'const') return;
         const creation = unwrap(node.init);
-        if (creation.type !== AST_NODE_TYPES.NewExpression) return;
-        if (!isKissActionCreation(creation, typeInfo)) return;
+        if (creation.type !== AST_NODE_TYPES.NewExpression && creation.type !== AST_NODE_TYPES.CallExpression) return;
+        if (creation.type === AST_NODE_TYPES.CallExpression
+          ? !functionActionKind(creation.callee, context, typeInfo)
+          : !isKissActionCreation(creation, typeInfo)) return;
 
         const variable = ASTUtils.findVariable(context.sourceCode.getScope(node), node.id.name);
         if (!variable) return;
@@ -157,7 +160,7 @@ function leavesBefore(first: TSESTree.Node, second: TSESTree.Node): boolean {
 }
 
 /** True if the `new` expression can be repeated at `place`: its variables are the same there. */
-function canRepeatAt(creation: TSESTree.NewExpression, place: TSESTree.Node, context: Context): boolean {
+function canRepeatAt(creation: TSESTree.NewExpression | TSESTree.CallExpression, place: TSESTree.Node, context: Context): boolean {
   let canRepeat = true;
   const scopeThere = context.sourceCode.getScope(place);
   walk(creation, (node) => {

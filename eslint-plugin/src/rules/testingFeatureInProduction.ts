@@ -1,3 +1,4 @@
+import { ActionMethod, actionMembers } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESTree } from '@typescript-eslint/utils';
 import { ClassNode, isActionClass } from '../actionMethods.js';
 import { kissObjectKind, memberPropertyName } from '../storeUsage.js';
@@ -74,8 +75,8 @@ export default createRule({
 
     // Reports the `true` and `false` returned by an `internetOnOffSimulation` getter of an action.
     const checkClass = (classNode: ClassNode) => {
-      const getter = classNode.body.body.find((member): member is TSESTree.MethodDefinition =>
-        member.type === AST_NODE_TYPES.MethodDefinition && !member.static && member.kind === 'get' &&
+      const getter = actionMembers(classNode).find((member): member is ActionMethod =>
+        (member.type === AST_NODE_TYPES.MethodDefinition && !member.static || member.type === AST_NODE_TYPES.Property) && member.kind === 'get' &&
         memberName(member) === 'internetOnOffSimulation');
       if (!getter || !isActionClass(classNode, context, typeInfo)) return;
       for (const returned of returnedExpressions(getter.value)) {
@@ -86,6 +87,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
 

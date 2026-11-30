@@ -1,3 +1,4 @@
+import { ActionType, AbstractActionType, resolveActionType, resolveActionTypes } from './ActionType';
 import { PropPredicate, SetPropOptions, Store } from "./Store";
 import { AbortDispatchException, kissAbort, StoreException } from "./StoreException";
 import { UserException } from "./UserException";
@@ -81,7 +82,8 @@ export enum Poll {
 }
 
 /**
- * Base action. All other actions should extend this one.
+ * Base type for dispatched actions. Extend this class to declare a class action, or use
+ * `configureActions` or `createAction` to create a function action with the same lifecycle.
  *
  * The lifecycle methods (like `reduce`, `before`, `after` and `wrapError`, and the other
  * methods you override to configure the action) are `protected`, since only Kiss should call
@@ -819,7 +821,7 @@ export abstract class KissAction<St> {
    * Pass an array of types to know if an action of ANY of them is being processed:
    * `this.isWaiting([LoadUser, LoadPosts])`.
    */
-  isWaiting<T extends KissAction<St>>(type: (abstract new (...args: any[]) => T) | readonly (abstract new (...args: any[]) => KissAction<St>)[], options?: StatusOptions): boolean {
+  isWaiting<T extends KissAction<St>>(type: AbstractActionType<T> | readonly AbstractActionType<KissAction<St>>[], options?: StatusOptions): boolean {
     return this.store.isWaiting(type, options);
   }
 
@@ -835,7 +837,7 @@ export abstract class KissAction<St> {
    *
    * Pass an array of types to know if ANY of them failed: `this.isFailed([LoadUser, LoadPosts])`.
    */
-  isFailed<T extends KissAction<any>>(type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<any> }[], options?: StatusOptions): boolean {
+  isFailed<T extends KissAction<any>>(type: ActionType<T> | readonly ActionType<KissAction<any>>[], options?: StatusOptions): boolean {
     return this.store.isFailed(type, options);
   }
 
@@ -852,7 +854,7 @@ export abstract class KissAction<St> {
    * Pass an array of types to get the `UserException` of the first type in the array that has
    * one: `this.exceptionFor([LoadUser, LoadPosts])`.
    */
-  exceptionFor<T extends KissAction<St>>(type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<St> }[], options?: StatusOptions): (UserException | null) {
+  exceptionFor<T extends KissAction<St>>(type: ActionType<T> | readonly ActionType<KissAction<St>>[], options?: StatusOptions): (UserException | null) {
     return this.store.exceptionFor(type, options);
   }
 
@@ -875,7 +877,7 @@ export abstract class KissAction<St> {
    *
    * Pass an array of types to clear all of them: `this.clearExceptionFor([LoadUser, LoadPosts])`.
    */
-  clearExceptionFor<T extends KissAction<St>>(type: { new(...args: any[]): T } | readonly { new(...args: any[]): KissAction<St> }[], options?: StatusOptions): void {
+  clearExceptionFor<T extends KissAction<St>>(type: ActionType<T> | readonly ActionType<KissAction<St>>[], options?: StatusOptions): void {
     return this.store.clearExceptionFor(type, options);
   }
 
@@ -3605,7 +3607,7 @@ export abstract class KissAction<St> {
    * You should only use this method in tests.
    */
   async waitActionType(
-    actionType: { new(...args: any[]): KissAction<St> },
+    actionType: ActionType<KissAction<St>>,
     {
       completeImmediately = true,
       timeoutMillis = null,
@@ -3617,7 +3619,7 @@ export abstract class KissAction<St> {
     } = {}): Promise<KissAction<St> | null> {
 
     // The current action is in progress, so waiting for its own type would never complete.
-    if (actionType === this.constructor)
+    if (resolveActionType(actionType) === this.constructor)
       throw new StoreException(
         `Action ${actionType.name} cannot wait for its own type with ` +
         `waitActionType(${actionType.name}), because it would wait forever for itself to ` +
@@ -3718,7 +3720,7 @@ export abstract class KissAction<St> {
    * You should only use this method in tests.
    */
   async waitAllActionTypes(
-    actionTypes: { new(...args: any[]): KissAction<any> }[],
+    actionTypes: readonly ActionType<KissAction<any>>[],
     {
       completeImmediately = true,
       timeoutMillis = null,
@@ -3738,7 +3740,7 @@ export abstract class KissAction<St> {
         'actions are in progress would never complete.');
 
     // The current action is in progress, so waiting for its own type would never complete.
-    const otherTypes = actionTypes.filter(type => type !== this.constructor);
+    const otherTypes = resolveActionTypes(actionTypes).filter(type => type !== this.constructor);
 
     // Nothing else to wait for.
     if (otherTypes.length === 0) return;
@@ -3836,15 +3838,15 @@ export abstract class KissAction<St> {
    * You should only use this method in tests.
    */
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
   waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }
   ): Promise<KissAction<St> | null>;
   async waitAnyActionTypeFinishes(
-    actionTypes: { new(...args: any[]): KissAction<St> }[],
+    actionTypes: readonly ActionType<KissAction<St>>[],
     {
       timeoutMillis = null,
       onTimeout,

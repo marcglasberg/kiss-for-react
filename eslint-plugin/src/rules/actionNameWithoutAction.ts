@@ -25,6 +25,7 @@ export default createRule({
   create(context) {
     const typeInfo = getTypeInfo(context);
     return {
+      ObjectExpression: (node: TSESTree.ObjectExpression) => checkActionName(context, node, 'without-action', typeInfo),
       ClassDeclaration: (node: TSESTree.ClassDeclaration) => checkActionName(context, node, 'without-action', typeInfo),
     };
   },

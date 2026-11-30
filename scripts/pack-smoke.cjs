@@ -113,9 +113,12 @@ fs.writeFileSync(path.join(consumer, 'tsconfig.json'), JSON.stringify({
 fs.writeFileSync(path.join(consumer, 'consumer.tsx'), `
 import { createStore, KissAction, StoreProvider, useIsWaiting, useObject, useSelect, useStoreEffect } from 'kiss-for-react';
 import { createStore as createServerStore, KissAction as ServerAction } from 'kiss-for-react/server';
+import { createAction as directAction, type AsyncReducer } from 'kiss-for-react';
+import { configureActions as configureServerActions, createAction as directServerAction } from 'kiss-for-react/server';
+import {createAction} from './infra';
 
 class Point { constructor(readonly x: number) {} }
-type State = { readonly count: number; readonly point: Point; readonly items: readonly string[] };
+export type State = { readonly count: number; readonly point: Point; readonly items: readonly string[] };
 class Increment extends KissAction<State> {
   reduce() { return { ...this.state, count: this.state.count + 1 }; }
 }
@@ -141,7 +144,96 @@ class ServerIncrement extends ServerAction<State> {
 }
 export const serverStore = createServerStore<State>({ initialState: { count: 0, point: new Point(1), items: [] } });
 serverStore.dispatch(new ServerIncrement());
+
+type IsAny<T> = 0 extends (1 & T) ? true : false;
+const Add = (amount: number, label = 'count') => createAction({
+  type: Add, amount, label,
+  total(multiplier = 1) { return this.state.count + this.amount * multiplier; },
+  get doubled(): number { return this.amount * 2; },
+  get quantity(): number { return this.amount; },
+  set quantity(value) { this.amount = value; },
+  reduce(): State {
+    const receiver = this;
+    const typedReceiver: IsAny<typeof receiver> = false;
+    const typedHelper: IsAny<ReturnType<typeof receiver.total>> = false;
+    const typedGetter: IsAny<typeof receiver.doubled> = false;
+    // @ts-expect-error Custom fields are checked in the published declarations.
+    this.amount = 'wrong';
+    // @ts-expect-error Custom helper parameters retain their inferred number type.
+    this.total('wrong');
+    // @ts-expect-error An annotated getter also types its setter.
+    this.quantity = 'wrong';
+    // @ts-expect-error Unknown custom members remain errors.
+    this.missing();
+    return {...this.state, count: this.total() + this.doubled};
+  },
+  abortReduce(state): boolean { return state.count < this.amount; },
+  shouldRetry(error, attempt): boolean {
+    // @ts-expect-error Retry errors are unknown.
+    error.message;
+    return attempt < this.amount;
+  },
+});
+const Load = () => createAction({type: Load, async reduce(): AsyncReducer<State> {
+  await this.dispatchAndWait(Add(1));
+  return state => ({...state, count: state.count + 1});
+}});
+const mixed: readonly [typeof Load, typeof Increment] = [Load, Increment];
+store.isWaiting(mixed); store.abort(mixed); store.clearExceptionFor(mixed);
+store.waitAnyActionTypeFinishes(mixed, {onTimeout() {}});
+store.mocks.add(Add, action => { const typed: IsAny<typeof action> = false; return new Increment(); });
+// @ts-expect-error Lifecycle methods stay protected on returned instances.
+Add(1).reduce();
+// @ts-expect-error Factory parameters retain their original signature.
+Add('wrong');
+// @ts-expect-error Injected tools cannot be overridden by definition fields.
+createAction({type: Add, reduce(): null {return null;}, state: {count: 0}});
+const serverAction = configureServerActions<State>();
+const ServerAdd = (amount: number) => serverAction({type: ServerAdd, amount,
+  helper() { return this.state.count + this.amount; },
+  reduce(): State { return {...this.state, count: this.helper()}; },
+});
+serverStore.dispatch(ServerAdd(1));
+
+const Direct = (amount: number): KissAction<State> => directAction({type:Direct, amount,
+  helper(multiplier = 1) { return this.state.count + this.amount * multiplier; },
+  get quantity(): number { return this.amount; },
+  set quantity(value) { this.amount = value; },
+  abortReduce(state): boolean {const typed: IsAny<typeof state> = false; return state.count < this.amount;},
+  shouldRetry(error, attempt): boolean {
+    const typed: IsAny<typeof attempt> = false;
+    // @ts-expect-error The callback error remains unknown.
+    error.message;
+    return attempt < this.amount;
+  },
+  createPollingAction(): KissAction<State> {return Direct(this.amount);},
+  reduce(): State {
+    const receiver = this;
+    const typed: IsAny<typeof receiver> = false;
+    const member: IsAny<typeof receiver.amount> = false;
+    const helper: IsAny<ReturnType<typeof receiver.helper>> = false;
+    const accessor: IsAny<typeof receiver.quantity> = false;
+    // @ts-expect-error Direct creators also reject unknown members.
+    this.missing();
+    // @ts-expect-error Direct custom helper arguments retain their types.
+    this.helper('wrong');
+    // @ts-expect-error The setter parameter remains numeric.
+    this.quantity = 'wrong';
+    return {...this.state, count: this.helper()};
+  },
+});
+const DirectAsync = (): KissAction<State> => directAction({type:DirectAsync, async reduce(): AsyncReducer<State> {
+  await this.dispatchAndWait(Add(1));
+  return state => {const typed: IsAny<typeof state> = false; return {...state, count:state.count+1};};
+}});
+const DirectNull = (): ServerAction<State> => directServerAction({type:DirectNull, reduce():null{return null;}});
+store.dispatchAll([Direct(1), Add(1), new Increment()]);
+store.isWaiting([DirectAsync, Load]);
+serverStore.dispatch(DirectNull());
+// @ts-expect-error Direct factory parameters remain checked.
+Direct('wrong');
 `);
+fs.writeFileSync(path.join(consumer, 'infra.ts'), `import {configureActions} from 'kiss-for-react'; import type {State} from './consumer'; export const createAction = configureActions<State>();`);
 run('npx tsc -p tsconfig.json', consumer);
 
 console.log(`\nPack smoke OK (React ${reactMajor}, tarball ${path.basename(tarball)}).`);

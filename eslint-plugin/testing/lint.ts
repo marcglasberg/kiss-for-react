@@ -21,7 +21,10 @@ const compilerOptions: ts.CompilerOptions = {
   noEmit: true,
   types: [],
   // `import ... from 'kiss-for-react'` uses the source of this repo.
-  paths: {'kiss-for-react': [path.join(repoRoot, 'src', 'index.ts').replace(/\\/g, '/')]},
+  paths: {
+    'kiss-for-react': [path.join(repoRoot, 'src', 'index.ts').replace(/\\/g, '/')],
+    'kiss-for-react/server': [path.join(repoRoot, 'src', 'server.ts').replace(/\\/g, '/')],
+  },
 };
 
 let previousProgram: ts.Program | undefined;
@@ -131,7 +134,7 @@ export function lint(
     : {...plugin, rules: {...plugin.rules, [ruleName]: rule}};
 
   const config: Linter.Config[] = [{
-    files: ['**/*.ts', '**/*.tsx'],
+    files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx', '**/*.mts', '**/*.cts'],
     languageOptions: {
       parser: tsParser as Linter.Parser,
       parserOptions: {

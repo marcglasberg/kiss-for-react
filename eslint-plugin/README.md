@@ -2414,3 +2414,160 @@ There's no quick fix, because ESLint can't rename files. The message suggests a 
 case style of the current name. When the file has only one action, it's based on the action,
 like `ACTION_LoadUser.ts` for `LoadUser`. Rename the file with your IDE, which also updates
 the imports.
+
+
+## Function actions
+
+Configure a helper once in an application module with `configureActions<State>()`,
+or import `createAction` directly and annotate each factory return as `KissAction<State>`.
+The plugin follows the returned helper, including renamed imports and namespace imports
+from `kiss-for-react` and `kiss-for-react/server`. With type information, it follows
+helpers and factories imported from other application files. Without type information,
+recognition is limited to provable same-file relationships. An unrelated function named
+`createAction` or `configureActions` is not treated as a Kiss helper.
+
+The factory returns `KissAction<State>`, which does not reveal whether its reducer is
+async. Rules inspect the factory's definition when source is available. If source is
+unavailable, rules leave that classification unknown. Class actions retain their existing
+checks and suggestions. See the [complete function-action examples](https://kissforreact.org/react/basics/function-actions).
+
+### function-action-return-types
+
+Recommended severity: **warn**. Applies only to TypeScript function-action definitions.
+Require an explicit return type on:
+
+- Every `reduce`, including methods, directly supplied functions, and arrow expressions.
+- Every getter, including custom getters and `statusKey`.
+- `abortReduce`, `shouldRetry`, and `createPollingAction`.
+
+Examples: `reduce(): State`, `async reduce(): AsyncReducer<State>`,
+`get doubled(): number`, `abortReduce(state): boolean`,
+`shouldRetry(error, attempt): boolean`, and `createPollingAction(): KissAction<State>`.
+Callback arguments still infer their existing types. Ordinary helpers, `wrapReduce`,
+setters, class actions, and JavaScript files have no annotation requirement.
+Externally supplied callbacks are checked when their declarations can be inspected.
+
+The factory return has a separate check based on the creator's actual origin:
+
+| Creator | Factory return |
+| --- | --- |
+| Helper returned by `configureActions<State>()` | Infer the return. A redundant `: KissAction<State>` produces a warning. |
+| Direct `createAction` export from Kiss | Require `: KissAction<State>`. A missing or invalid annotation produces a warning. |
+
+```ts
+import {configureActions, createAction as direct, type KissAction} from 'kiss-for-react';
+type State = {count: number};
+const createAction = configureActions<State>();
+const Inferred = () => createAction({type: Inferred, reduce(): State {return this.state;}});
+const Explicit = (): KissAction<State> => direct({type: Explicit, reduce(): State {return this.state;}});
+```
+
+Configuring one helper does not exempt a factory that uses the direct export in the same
+file. Imported configured helpers need no local configuration. Typed analysis follows
+aliases, namespace imports, re-exports, and equivalent imported action type aliases.
+Without type information, detection is limited to verified same-file relationships.
+The rule does not remove a different return annotation that changes the public contract.
+Factory warnings do not remove the annotation requirements on definition members.
+
+Other overridden callbacks receive a warning when their returned value depends on
+`this`, directly or through a local constant. Examples include
+`abortDispatch(): boolean`, `hasInternet(): Promise<boolean>`,
+`discardQueueOnError(error): boolean`, `toString(): string`, and key methods
+such as `nonReentrantKeyParams(): string`. This also covers lifecycle wrappers that
+return a custom helper's result, such as `before(): Promise<void> { return this.prepare(); }`.
+Ordinary custom helper methods can still infer their return types.
+
+The rule reports explicit `any` return annotations and, with type information, aliases
+that hide `any`. It also emits a Kiss inference diagnostic for circular factory or
+member inference that syntax alone cannot resolve. Enable
+`parserOptions.projectService: true` for this additional coverage and imported aliases.
+No separate TypeScript lint rule is needed for those Kiss diagnostics. Without a
+TypeScript program, the rule limits its checks to syntax and verified local references.
+No speculative type annotation or removal is applied automatically.
+
+
+
+These annotations prevent circular inference of custom members. Unannotated getters can
+silently lose both their getter and setter types even under TypeScript strict mode.
+The three additional callback requirements were verified separately against the full
+implementation. The rule offers no speculative fix with `any`, `unknown`, or an
+unverified state type. Consumers can change the severity as for other rules.
+
+### function-action-definition
+
+Recommended severity: **error**. Reports a `type` value that identifies a different
+factory, and a supplied arrow callback that uses lexical `this`. Use ordinary methods
+when accessing the action receiver. Nested arrows inside an ordinary method can capture
+that method's `this` normally. The rule does not insert `new`, `super`, or a base class.
+
+### Rule coverage for function actions
+
+Each registered rule is listed below. “Shared” means that the rule checks calls, stores,
+components, errors, or state use and supports function actions through those same checks.
+“Definition/source” means that the rule also inspects the configured definition or factory
+source. The class-only rules have no corresponding function-action declaration to check.
+
+| Rule | Coverage |
+| --- | --- |
+| `action-file-name-ends-with-action` | Definition/source |
+| `action-file-name-starts-with-action` | Definition/source |
+| `action-name-ends-with-action` | Definition/source |
+| `action-name-ends-with-underscore-action` | Definition/source |
+| `action-name-without-action` | Definition/source |
+| `action-status-details-in-production` | Shared |
+| `after-throws` | Definition/source |
+| `async-after` | Definition/source |
+| `async-feature-in-sync-action` | Definition/source |
+| `avoid-abort-dispatch` | Definition/source |
+| `avoid-use-all-state` | Shared |
+| `avoid-wrap-reduce` | Definition/source |
+| `conditional-status-hook` | Shared |
+| `copy-missing-field` | State-class-only by design; independent of action declaration |
+| `debug-observer-in-release` | Shared |
+| `dependencies-cast-in-action` | Definition/source |
+| `dispatch-and-wait-unlimited-retries` | Definition/source |
+| `dispatch-before-store-ready` | Shared |
+| `dispatch-in-effect` | Shared |
+| `dispatch-in-render` | Shared |
+| `dispatch-same-action-twice` | Definition/source |
+| `dispatch-sync-async-action` | Definition/source |
+| `error-observer-without-environment` | Shared |
+| `event-name-suffix` | State-class-only by design; independent of action declaration |
+| `event-not-spent-initially` | Shared |
+| `expect-without-waiting` | Shared |
+| `extend-base-action` | Class-only by design: inheritance or specialized classes |
+| `function-action-definition` | Definition/source |
+| `function-action-return-types` | Definition/source |
+| `incompatible-action-features` | Definition/source |
+| `lifecycle-method-call` | Definition/source |
+| `missing-initial-state` | Shared |
+| `missing-key-params` | Definition/source |
+| `missing-state-class` | State-class-only by design; independent of action declaration |
+| `missing-super-in-override` | Class-only by design: inheritance or specialized classes |
+| `new-values-in-use-object` | Shared |
+| `no-new-object-in-use-select` | Shared |
+| `no-state-mutation` | Definition/source |
+| `non-state-object-in-state` | State-class-only by design; independent of action declaration |
+| `polling-action-restarts-polling` | Definition/source |
+| `polling-with-caveat` | Definition/source |
+| `prefer-readonly-collections` | State-class-only by design; independent of action declaration |
+| `prefer-return-null` | Definition/source |
+| `prefer-state-parameter` | Definition/source |
+| `reduce-without-await` | Definition/source |
+| `retry-requires-async-reduce` | Definition/source |
+| `retry-without-non-reentrant` | Definition/source |
+| `route-in-state` | State-class-only by design; independent of action declaration |
+| `sequential-deadlock` | Definition/source |
+| `server-push-associated-action` | Class-only by design: inheritance or specialized classes |
+| `stale-state-after-await` | Definition/source |
+| `state-class-must-be-immutable` | State-class-only by design; independent of action declaration |
+| `state-methods-must-be-sync` | State-class-only by design; independent of action declaration |
+| `store-in-selector` | Shared |
+| `store-state-in-render` | Shared |
+| `testing-feature-in-production` | Definition/source |
+| `then-on-dispatch-and-wait` | Shared |
+| `throw-in-error-observer` | Shared |
+| `user-exception-outside-action` | Definition/source |
+| `user-exception-without-cause` | Definition/source |
+| `wait-condition-without-timeout` | Shared |
+| `wait-fail-never-matches` | Definition/source |

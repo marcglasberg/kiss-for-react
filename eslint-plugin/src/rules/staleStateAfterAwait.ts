@@ -1,3 +1,4 @@
+import { ActionNode } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { contains, createRule, getTypeInfo, isThisState, unwrap, walk } from '../utils.js';
 import { asyncReducerOf, stateParamName } from './asyncReducers.js';
@@ -45,7 +46,7 @@ export default createRule({
   create(context) {
     const typeInfo = getTypeInfo(context);
 
-    const checkClass = (classNode: TSESTree.ClassDeclaration | TSESTree.ClassExpression) => {
+    const checkClass = (classNode: ActionNode) => {
       const reducer = asyncReducerOf(classNode, context, typeInfo);
       if (!reducer) return;
       const {body, returnedFunctions} = reducer;
@@ -126,6 +127,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };

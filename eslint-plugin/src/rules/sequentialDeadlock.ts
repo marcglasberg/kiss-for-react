@@ -1,3 +1,4 @@
+import { ActionMethod, definitionOfFactory, tsDefinitionOfFactory, enclosingAction, actionNameNode, isAbstractAction } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from '../actions.js';
@@ -10,7 +11,7 @@ import {
   instanceTypeOfClass,
   userDeclarations,
 } from '../actionFeatures.js';
-import { createRule, enclosingClass, getTypeInfo, isFunction, TypeInfo, unwrap } from '../utils.js';
+import { createRule, getTypeInfo, isFunction, TypeInfo, unwrap } from '../utils.js';
 import { featureState, isAction } from './incompatibleActionFeatures.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
@@ -122,7 +123,7 @@ export default createRule({
         // Only the action's own methods, not closures.
         const ownMethod = ownMethodOf(node);
         if (!ownMethod) return;
-        const classNode = enclosingClass(ownMethod);
+        const classNode = enclosingAction(ownMethod, context, typeInfo);
         if (!classNode) return;
         const current = currentOf(classNode);
         if (!current) return;
@@ -187,17 +188,19 @@ function isAwaitedOrReturned(node: TSESTree.CallExpression): boolean {
 }
 
 /** The method of a class whose body contains the node directly (not inside a closure). */
-function ownMethodOf(node: TSESTree.Node): TSESTree.MethodDefinition | null {
+function ownMethodOf(node: TSESTree.Node): ActionMethod | null {
   let current: TSESTree.Node | undefined = node.parent;
   while (current && !isFunction(current)) current = current.parent;
   if (current?.type !== AST_NODE_TYPES.FunctionExpression) return null;
   const method = current.parent;
+  if (method?.type === AST_NODE_TYPES.Property && method.value.type === AST_NODE_TYPES.FunctionExpression) return method as ActionMethod;
   return method?.type === AST_NODE_TYPES.MethodDefinition && !method.static && method.kind !== 'constructor' ? method : null;
 }
 
 /** True if the class reference is the class itself. */
 function isSameClass(classRef: TSESTree.Expression, classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
   const expression = unwrap(classRef);
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return definitionOfFactory(expression, context, typeInfo) === classNode;
   if (typeInfo) {
     const symbol = symbolOf(typeInfo.services.esTreeNodeToTSNodeMap.get(expression), typeInfo.checker);
     return !!symbol && symbol === instanceTypeOfClass(classNode, typeInfo).getSymbol();
@@ -209,14 +212,14 @@ function isSameClass(classRef: TSESTree.Expression, classNode: ClassNode, contex
 // Without type information: the class and its superclasses must be declared in this file.
 
 function infoOfClassNode(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): SequentialInfo {
-  const name = classNode.id?.name ?? 'this action';
-  if (typeInfo) return infoOfType(instanceTypeOfClass(classNode, typeInfo), typeInfo) ?? {name, sequential: false, key: null};
+  const name = actionNameNode(classNode)?.name ?? 'this action';
+  if (typeInfo) return infoOfType(instanceTypeOfClass(classNode, typeInfo), typeInfo, classNode.type === AST_NODE_TYPES.ObjectExpression ? name : undefined) ?? {name, sequential: false, key: null};
 
   const sequential = featureState('sequential', classNode, context, null).on;
   const chain = classChain(classNode, context);
   const keyParams = findMemberInChain(chain, 'sequentialKeyParams');
   if (!keyParams) return {name, sequential, key: chain.end !== null ? 'null' : null};
-  if (keyParams.type !== AST_NODE_TYPES.MethodDefinition || !keyParams.value.body) return {name, sequential, key: null};
+  if (keyParams.type !== AST_NODE_TYPES.MethodDefinition && keyParams.type !== AST_NODE_TYPES.Property || !('value' in keyParams) || !keyParams.value || !isFunction(keyParams.value) || keyParams.value.body.type !== AST_NODE_TYPES.BlockStatement) return {name, sequential, key: null};
 
   const statements = keyParams.value.body.body;
   const returned = statements.length === 1 && statements[0].type === AST_NODE_TYPES.ReturnStatement
@@ -229,7 +232,7 @@ function infoOfClassNode(classNode: ClassNode, context: Context, typeInfo: TypeI
     key = literalKey(expression.raw);
   } else if (isThisConstructor(expression)) {
     // The class of the action, which is only known for a concrete class.
-    key = classNode.abstract || !classNode.id ? null : `class:${classNode.id.name}`;
+    key = isAbstractAction(classNode) || !actionNameNode(classNode) ? null : `class:${actionNameNode(classNode)?.name}`;
   } else if (expression.type === AST_NODE_TYPES.Identifier) {
     key = expression.name === 'undefined' ? 'undefined'
       : classDeclarationOf(expression, context) ? `class:${expression.name}` : null;
@@ -239,6 +242,12 @@ function infoOfClassNode(classNode: ClassNode, context: Context, typeInfo: TypeI
 
 /** The action class of an expression that is an action, like `new Child()` or `child`. */
 function infoOfActionExpression(action: TSESTree.Expression, context: Context, typeInfo: TypeInfo | null): SequentialInfo | null {
+  let candidate = unwrap(action);
+  if (candidate.type === AST_NODE_TYPES.Identifier) {
+    const def = ASTUtils.findVariable(context.sourceCode.getScope(candidate), candidate.name)?.defs[0];
+    if (def?.type === 'Variable' && def.node.init) candidate = unwrap(def.node.init);
+  }
+  if (candidate.type === AST_NODE_TYPES.CallExpression) return infoOfClassReference(candidate.callee, context, typeInfo);
   if (typeInfo) {
     const type = typeInfo.checker.getTypeAtLocation(typeInfo.services.esTreeNodeToTSNodeMap.get(action));
     return type.isUnion() ? null : infoOfType(type, typeInfo);
@@ -260,7 +269,11 @@ function infoOfActionExpression(action: TSESTree.Expression, context: Context, t
 /** The action class of an expression that is a class, like `Child` in `waitActionType(Child)`. */
 function infoOfClassReference(classRef: TSESTree.Expression, context: Context, typeInfo: TypeInfo | null): SequentialInfo | null {
   const expression = unwrap(classRef);
+  const definition = definitionOfFactory(expression, context, typeInfo);
+  if (definition) return infoOfClassNode(definition, context, typeInfo);
   if (typeInfo) {
+    const source = tsDefinitionOfFactory(typeInfo.services.esTreeNodeToTSNodeMap.get(expression), typeInfo);
+    if (source) return infoOfType(typeInfo.checker.getTypeAtLocation(source), typeInfo, context.sourceCode.getText(expression));
     const classType = typeInfo.checker.getTypeAtLocation(typeInfo.services.esTreeNodeToTSNodeMap.get(expression));
     const signatures = classType.getConstructSignatures();
     if (signatures.length === 0) return null;
@@ -274,10 +287,10 @@ function infoOfClassReference(classRef: TSESTree.Expression, context: Context, t
 // ---------------------------------------------------------------------------------------------
 // With type information.
 
-function infoOfType(type: ts.Type, {checker}: TypeInfo): SequentialInfo | null {
-  if (!extendsClassNamed(type, 'KissAction', checker)) return null;
+function infoOfType(type: ts.Type, {checker}: TypeInfo, factoryName?: string): SequentialInfo | null {
+  if (!factoryName && !extendsClassNamed(type, 'KissAction', checker)) return null;
   const symbol = type.getSymbol();
-  const name = symbol?.getName() ?? checker.typeToString(type);
+  const name = factoryName ?? symbol?.getName() ?? checker.typeToString(type);
   const sequential = initializerTextOf(type, 'sequential')?.trim() === 'true';
 
   const declaration = userDeclarations(type, 'sequentialKeyParams')[0] as ts.MethodDeclaration | undefined;

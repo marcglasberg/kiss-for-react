@@ -79,6 +79,7 @@ export default createRule({
     const typeInfo = getTypeInfo(context);
 
     const checkClass = (classNode: ClassNode) => {
+      if (classNode.type === AST_NODE_TYPES.ObjectExpression) return;
       const reduce = findMethod(classNode, 'reduce');
       const abortDispatch = findMethod(classNode, 'abortDispatch');
       const ignoreFresh = findGetter(classNode, 'ignoreFresh');
@@ -137,7 +138,7 @@ export default createRule({
 });
 
 /** The non-static getter with the given name, declared in the class itself. */
-function findGetter(classNode: ClassNode, name: string): TSESTree.MethodDefinition | null {
+function findGetter(classNode: Exclude<ClassNode, TSESTree.ObjectExpression>, name: string): TSESTree.MethodDefinition | null {
   for (const member of classNode.body.body) {
     if (member.type === AST_NODE_TYPES.MethodDefinition && !member.static && member.kind === 'get' &&
       memberName(member) === name) return member;

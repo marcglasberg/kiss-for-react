@@ -1,3 +1,4 @@
+import { actionNameNode, isAbstractAction } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from '../actions.js';
@@ -93,8 +94,9 @@ export default createRule({
     const typeInfo = getTypeInfo(context);
 
     const checkClass = (classNode: ClassNode) => {
+      if (classNode.type === AST_NODE_TYPES.ObjectExpression) return;
       const own = findMethod(classNode, 'associatedAction');
-      if (!own && classNode.abstract) return;
+      if (!own && isAbstractAction(classNode)) return;
       if (!isServerPush(classNode, context, typeInfo)) return;
 
       const found = associatedActionOf(classNode, own, context, typeInfo);
@@ -103,7 +105,7 @@ export default createRule({
       const push = classInfo(classNode, context, typeInfo);
       const pushComputesKey = push.declares(COMPUTE_KEY);
       const report = (messageId: 'abstractClass' | 'customKey' | 'keyParamsInTarget' | 'keyParamsInPush') =>
-        context.report({node: node ?? classNode.id ?? classNode, messageId, data: {target: target.name}});
+        context.report({node: node ?? actionNameNode(classNode) ?? classNode, messageId, data: {target: target.name}});
 
       // `associatedAction()` itself: reported in the class that declares it.
       if (own) {
@@ -113,7 +115,7 @@ export default createRule({
       if (target.abstract) return;
 
       // The key params: reported in the concrete classes.
-      if (classNode.abstract || pushComputesKey !== false || target.declares(COMPUTE_KEY) !== false) return;
+      if (isAbstractAction(classNode) || pushComputesKey !== false || target.declares(COMPUTE_KEY) !== false) return;
       const pushParams = push.declares(KEY_PARAMS);
       const targetParams = target.declares(KEY_PARAMS);
       if (pushParams === null || targetParams === null || pushParams === targetParams) return;
@@ -167,15 +169,15 @@ function associatedActionOf(
 
 /** A class declared in this file. */
 function classInfo(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): ClassInfo {
-  const name = classNode.id?.name ?? 'this action';
+  const name = actionNameNode(classNode)?.name ?? 'this action';
   if (typeInfo) {
     const type = instanceTypeOfClass(classNode, typeInfo);
-    return {name, abstract: !!classNode.abstract, declares: (method) => isDeclaredByUser(type, method)};
+    return {name, abstract: !!isAbstractAction(classNode), declares: (method) => isDeclaredByUser(type, method)};
   }
   const chain = classChain(classNode, context);
   return {
     name,
-    abstract: !!classNode.abstract,
+    abstract: !!isAbstractAction(classNode),
     declares: (method) => findMemberInChain(chain, method) ? true : chain.end !== null ? false : null,
   };
 }

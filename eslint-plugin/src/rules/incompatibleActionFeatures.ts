@@ -1,3 +1,4 @@
+import { ActionProperty, actionMembers, superClassOf, isFunctionActionDefinition } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import {
@@ -103,7 +104,7 @@ const INCOMPATIBLE_WITH_LOAD_PAGES: [PropertyFeature, string?][] = [
 export interface FeatureState {
   on: boolean;
   /** The property (or constructor parameter property) in the class itself. */
-  own: TSESTree.PropertyDefinition | TSESTree.TSParameterProperty | null;
+  own: ActionProperty | TSESTree.TSParameterProperty | null;
   /** The text of its value, if any. */
   text: string | null;
 }
@@ -193,7 +194,7 @@ export default createRule({
       const features = new Map(PROPERTY_FEATURES.map((name) => [name, featureState(name, classNode, context, typeInfo)]));
       const isCommand = isOptimisticCommand(classNode, context, typeInfo);
 
-      const suggestionsFor = (declarations: (TSESTree.PropertyDefinition | TSESTree.TSParameterProperty)[], names: string[]) =>
+      const suggestionsFor = (declarations: (ActionProperty | TSESTree.TSParameterProperty)[], names: string[]) =>
         declarations.flatMap((declaration, index) => declaration.type === AST_NODE_TYPES.PropertyDefinition ? [{
           messageId: 'remove' as const,
           data: {property: names[index]},
@@ -283,6 +284,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -290,8 +292,8 @@ export default createRule({
 });
 
 /** The node to report: the property's key, or the parameter's name. */
-export function keyOf(declaration: TSESTree.PropertyDefinition | TSESTree.TSParameterProperty): TSESTree.Node {
-  if (declaration.type === AST_NODE_TYPES.PropertyDefinition) return declaration.key;
+export function keyOf(declaration: ActionProperty | TSESTree.TSParameterProperty): TSESTree.Node {
+  if (declaration.type === AST_NODE_TYPES.PropertyDefinition || declaration.type === AST_NODE_TYPES.Property) return declaration.key;
   const parameter = declaration.parameter;
   return parameter.type === AST_NODE_TYPES.AssignmentPattern ? parameter.left : parameter;
 }
@@ -300,8 +302,9 @@ export function keyOf(declaration: TSESTree.PropertyDefinition | TSESTree.TSPara
  * The declaration of the feature in the class itself: a property (not `declare`), or a parameter
  * property of the constructor, like `constructor(readonly poll = Poll.once)`.
  */
-function ownDeclaration(classNode: ClassNode, name: string): TSESTree.PropertyDefinition | TSESTree.TSParameterProperty | null {
-  for (const member of classNode.body.body) {
+function ownDeclaration(classNode: ClassNode, name: string): ActionProperty | TSESTree.TSParameterProperty | null {
+  for (const member of actionMembers(classNode)) {
+    if (member.type === AST_NODE_TYPES.Property && memberName(member) === name) return member;
     if (member.type === AST_NODE_TYPES.PropertyDefinition && !member.static && !member.declare &&
       memberName(member) === name) return member;
     if (member.type === AST_NODE_TYPES.MethodDefinition && member.kind === 'constructor') {
@@ -316,8 +319,8 @@ function ownDeclaration(classNode: ClassNode, name: string): TSESTree.PropertyDe
 }
 
 /** The value of a declaration: the property's initializer, or the parameter's default value. */
-function valueOf(declaration: TSESTree.PropertyDefinition | TSESTree.TSParameterProperty): TSESTree.Expression | null {
-  if (declaration.type === AST_NODE_TYPES.PropertyDefinition) return declaration.value;
+function valueOf(declaration: ActionProperty | TSESTree.TSParameterProperty): TSESTree.Expression | null {
+  if (declaration.type === AST_NODE_TYPES.PropertyDefinition || declaration.type === AST_NODE_TYPES.Property) return declaration.value;
   return declaration.parameter.type === AST_NODE_TYPES.AssignmentPattern ? declaration.parameter.right : null;
 }
 
@@ -396,8 +399,9 @@ export function featureState(name: PropertyFeature, classNode: ClassNode, contex
  * `OptimisticSyncWithPush`, a `ServerPush` or a `LoadPages`.
  */
 export function isAction(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
-  if (!classNode.superClass) return false;
-  if (typeInfo) return isKissActionClass(classNode, typeInfo);
+  if (classNode.type === AST_NODE_TYPES.ObjectExpression) return isFunctionActionDefinition(classNode, context, typeInfo);
+  if (!superClassOf(classNode)) return false;
+  if (typeInfo) return isKissActionClass(classNode, typeInfo, context);
   const chain = classChain(classNode, context);
   return chain.end !== null || !!findMemberInChain(chain, 'reduce') ||
     !!findMemberInChain(chain, 'sendCommandToServer') || !!findMemberInChain(chain, 'optimisticValue') ||

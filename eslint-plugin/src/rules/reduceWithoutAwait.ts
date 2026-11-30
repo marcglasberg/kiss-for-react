@@ -1,3 +1,4 @@
+import { ActionMethod } from '../functionActions.js';
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { ClassNode, hasAsyncBefore, hasAwait, intrinsicName, isActionClass, mayBeThenable, mayRetry, overridesMethod } from '../actionMethods.js';
@@ -69,6 +70,7 @@ export default createRule({
     };
 
     return {
+      ObjectExpression: checkClass,
       ClassDeclaration: checkClass,
       ClassExpression: checkClass,
     };
@@ -99,7 +101,7 @@ function isSurelyNotPromise(expression: TSESTree.Expression, typeInfo: TypeInfo 
  * with an expression body, and `reduce` has no declared return type.
  */
 function makeSyncFix(
-  reduce: TSESTree.MethodDefinition,
+  reduce: ActionMethod,
   returns: TSESTree.Expression[],
   context: Context,
 ): ((fixer: TSESLint.RuleFixer) => TSESLint.RuleFix[]) | null {
