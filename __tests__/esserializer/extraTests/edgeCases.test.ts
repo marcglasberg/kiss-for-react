@@ -1,15 +1,15 @@
 import { expect } from '@jest/globals';
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 const roundTrip = (value: any, classes: any[] = []) =>
-  ESSerializer.deserialize(ESSerializer.serialize(value), classes);
+  Serializer.deserialize(Serializer.serialize(value), classes);
 
 class Item {
   constructor(public name: string = '') {
   }
 }
 
-beforeEach(() => ESSerializer.clearRegisteredClasses());
+beforeEach(() => Serializer.clearRegisteredClasses());
 
 describe('numbers', () => {
   test('-0 is kept', () => {
@@ -66,7 +66,7 @@ describe('plain objects', () => {
   });
 
   test('a "__proto__" key is read back as a normal property, without changing the prototype', () => {
-    const result = ESSerializer.deserialize('{"__proto__":{"polluted":1}}');
+    const result = Serializer.deserialize('{"__proto__":{"polluted":1}}');
     expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
     expect(result.polluted).toBeUndefined();
     expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(true);
@@ -87,8 +87,8 @@ describe('plain objects', () => {
   });
 
   test('ignoreProperties and rawProperties work with keys that start with "*"', () => {
-    const text = ESSerializer.serialize({ '*a': { x: 1 }, '*b': 2 });
-    expect(ESSerializer.deserialize(text, [], { rawProperties: ['*a'], ignoreProperties: ['*b'] }))
+    const text = Serializer.serialize({ '*a': { x: 1 }, '*b': 2 });
+    expect(Serializer.deserialize(text, [], { rawProperties: ['*a'], ignoreProperties: ['*b'] }))
       .toEqual({ '*a': '{"x":1}' });
   });
 });
@@ -229,7 +229,7 @@ describe('subclasses of built-in classes', () => {
     class MyRegExp extends RegExp {
     }
 
-    expect(() => ESSerializer.serialize(new MyRegExp('a'))).toThrow('MyRegExp');
+    expect(() => Serializer.serialize(new MyRegExp('a'))).toThrow('MyRegExp');
   });
 });
 
@@ -255,19 +255,19 @@ describe('Intl', () => {
 
 describe('values that cannot be serialized', () => {
   test('throw when serializing, instead of failing later when deserializing', () => {
-    expect(() => ESSerializer.serialize(new WeakMap())).toThrow('WeakMap');
-    expect(() => ESSerializer.serialize({ a: new WeakSet() })).toThrow('WeakSet');
-    expect(() => ESSerializer.serialize(Promise.resolve())).toThrow('Promise');
+    expect(() => Serializer.serialize(new WeakMap())).toThrow('WeakMap');
+    expect(() => Serializer.serialize({ a: new WeakSet() })).toThrow('WeakSet');
+    expect(() => Serializer.serialize(Promise.resolve())).toThrow('Promise');
   });
 
   test('a top-level function or symbol throws', () => {
-    expect(() => ESSerializer.serialize(() => 1)).toThrow();
-    expect(() => ESSerializer.serialize(Symbol('s'))).toThrow();
+    expect(() => Serializer.serialize(() => 1)).toThrow();
+    expect(() => Serializer.serialize(Symbol('s'))).toThrow();
   });
 
   test('functions and symbols inside arrays, Maps and Sets throw', () => {
-    expect(() => ESSerializer.serialize([() => 1])).toThrow();
-    expect(() => ESSerializer.serialize(new Set([Symbol('s')]))).toThrow();
+    expect(() => Serializer.serialize([() => 1])).toThrow();
+    expect(() => Serializer.serialize(new Set([Symbol('s')]))).toThrow();
   });
 
   test('function and symbol properties are skipped', () => {
@@ -277,7 +277,7 @@ describe('values that cannot be serialized', () => {
   test('a circular reference throws a clear error', () => {
     const obj: any = { a: [] };
     obj.a.push(obj);
-    expect(() => ESSerializer.serialize(obj)).toThrow(/circular/i);
+    expect(() => Serializer.serialize(obj)).toThrow(/circular/i);
   });
 
   test('the same object in two places is not a circular reference', () => {
@@ -288,7 +288,7 @@ describe('values that cannot be serialized', () => {
   });
 
   test('an unknown built-in type throws when deserializing', () => {
-    expect(() => ESSerializer.deserialize('{"*type":"@Nope"}')).toThrow('@Nope');
+    expect(() => Serializer.deserialize('{"*type":"@Nope"}')).toThrow('@Nope');
   });
 
   test('a class whose saved name starts with "@" is rejected', () => {
@@ -296,7 +296,7 @@ describe('values that cannot be serialized', () => {
       static typeName = '@X';
     }
 
-    expect(() => ESSerializer.serialize(new X())).toThrow('@X');
+    expect(() => Serializer.serialize(new X())).toThrow('@X');
   });
 });
 
@@ -330,18 +330,18 @@ describe('complex values', () => {
       a = new Map([[1, new Set([new Date(3)])]]);
     }
 
-    const text = ESSerializer.serialize(new Holder());
-    expect(ESSerializer.serialize(ESSerializer.deserialize(text, [Holder]))).toBe(text);
+    const text = Serializer.serialize(new Holder());
+    expect(Serializer.serialize(Serializer.deserialize(text, [Holder]))).toBe(text);
   });
 });
 
 describe('hand-written JSON', () => {
   test('"@Array" is read as a plain array', () => {
-    expect(ESSerializer.deserialize('{"*type":"@Array","*value":[1,{"*type":"@undefined"}]}')).toEqual([1, undefined]);
+    expect(Serializer.deserialize('{"*type":"@Array","*value":[1,{"*type":"@undefined"}]}')).toEqual([1, undefined]);
   });
 
   test('a type named like an inherited Object property is not found as a class', () => {
-    expect(() => ESSerializer.deserialize('{"*type":"toString"}')).toThrow('toString');
+    expect(() => Serializer.deserialize('{"*type":"toString"}')).toThrow('toString');
   });
 });
 
@@ -392,10 +392,10 @@ describe('random values', () => {
   test('round-trip unchanged, and serialize to the same text again', () => {
     for (let i = 0; i < 500; i++) {
       const value = randomValue(4);
-      const text = ESSerializer.serialize(value);
-      const result = ESSerializer.deserialize(text, [Point]);
+      const text = Serializer.serialize(value);
+      const result = Serializer.deserialize(text, [Point]);
       expect(result).toStrictEqual(value);
-      expect(ESSerializer.serialize(result)).toBe(text);
+      expect(Serializer.serialize(result)).toBe(text);
     }
   });
 });

@@ -32,8 +32,8 @@ Feature: Base classes with methods that must not be overridden
     When The action is dispatched.
     Then The action completes successfully, and changes the state.
 
-  Scenario: A LoadPages action that overrides statusKey can't be dispatched.
+  Scenario: A LoadPages action that overrides scopeKey can't be dispatched.
     Given An action that extends LoadPages.
-    And The action overrides the statusKey getter.
+    And The action overrides the scopeKey getter.
     When The action is dispatched.
-    Then The dispatch throws a StoreException, which says the action must not override statusKey.
+    Then The dispatch throws a StoreException, which says the action must not override scopeKey.

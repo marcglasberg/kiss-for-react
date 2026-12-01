@@ -250,6 +250,8 @@ directories.
 
 **Action methods and features**
 
+- [`prefer-class-actions`](#prefer-class-actions) warning
+- [`prefer-function-actions`](#prefer-function-actions) opt-in warning
 - [`async-after`](#async-after) error
 - [`after-throws`](#after-throws) warning
 - [`missing-super-in-override`](#missing-super-in-override) error
@@ -280,6 +282,8 @@ directories.
 
 **State classes**
 
+- [`prefer-class-state`](#prefer-class-state) warning
+- [`prefer-plain-object-state`](#prefer-plain-object-state) opt-in warning
 - [`missing-state-class`](#missing-state-class) opt-in warning
 - [`state-class-must-be-immutable`](#state-class-must-be-immutable) warning
 - [`state-methods-must-be-sync`](#state-methods-must-be-sync) warning
@@ -660,7 +664,7 @@ It checks:
 * `this.state` and `this.initialState` in actions.
 * `this` and its fields in instance methods, getters, setters and function fields of state
   classes, identified automatically or annotated with `@stateClass`. Arrow callbacks retain
-  the instance’s `this`. Constructors are excluded so fields can be initialized. Static
+  the instanceï¿½s `this`. Constructors are excluded so fields can be initialized. Static
   methods, nested regular functions with their own `this`, and unrelated classes are excluded.
 * The state parameter of the function returned by an async `reduce`, of the selectors of
   `useSelect`, `useSelector` and `useObject`, of the conditions of `waitCondition`, `dispatchWhen` and
@@ -838,7 +842,7 @@ An error for an override that silently turns off a Kiss feature, because it does
   (a `'next'` or `'previous'` then runs while another load of the list is running, or when
   there is no page in that direction), an `ignoreFresh` or `ignoreThrottle` getter that
   doesn't read `super.ignoreFresh` or `super.ignoreThrottle` (a `'next'` or `'previous'` is
-  then aborted while the list is fresh or throttled), and a `statusKey` getter (it's
+  then aborted while the list is fresh or throttled), and a `scopeKey` getter (it's
   `pagesKeyParams()`, which the `LoadPages` uses to find the other loads of the same list;
   override `pagesKeyParams()` instead).
 
@@ -864,7 +868,7 @@ An error for an override that silently turns off a Kiss feature, because it does
   the server revisions, so overriding it turns that off. Implement `associatedAction`,
   `pushMetadata`, `applyServerPushToState` and `getServerRevisionFromState` instead.
 
-At runtime, Kiss also checks the overridden `reduce()` (and the `statusKey` of a `LoadPages`):
+At runtime, Kiss also checks the overridden `reduce()` (and the `scopeKey` of a `LoadPages`):
 the dispatch throws a `StoreException`. This rule finds the mistake earlier, in the editor.
 Without type information, only the superclasses declared in the same file are found. With
 [type information](#type-information), also the ones in other files.
@@ -1654,6 +1658,83 @@ any object with these methods is checked, since the `timeoutMillis` option is sp
 
 ---
 
+### prefer-class-state
+
+Recommended severity: **warn**. Enabled in `kiss.configs.recommended`.
+Reports plain object root state used by a Kiss store or action. Use a class instead
+to keep the project's state style consistent.
+
+```ts
+import {createStore} from 'kiss-for-react';
+
+// Warning at PlainState in createStore: use a class for the root state.
+type PlainState = {readonly count: number};
+const plainStore = createStore<PlainState>({initialState: {count: 0}});
+
+// Passes.
+class State {
+  constructor(readonly count = 0) {}
+}
+const classStore = createStore<State>({initialState: new State()});
+```
+
+See also: [`prefer-plain-object-state`](#prefer-plain-object-state), [`prefer-class-actions`](#prefer-class-actions), [`prefer-function-actions`](#prefer-function-actions).
+
+### prefer-plain-object-state
+
+Recommended severity: **warn**. This rule is **opt-in** and is not enabled in
+`kiss.configs.recommended`. Reports class root state used by a Kiss store or action.
+Plain object state passes.
+
+```ts
+import {createStore} from 'kiss-for-react';
+
+// Warning at State in createStore: use a plain object for the root state.
+class State {
+  constructor(readonly count = 0) {}
+}
+const classStore = createStore<State>({initialState: new State()});
+
+// Passes.
+type PlainState = {readonly count: number};
+const plainStore = createStore<PlainState>({initialState: {count: 0}});
+```
+
+See also: [`prefer-class-state`](#prefer-class-state), [`prefer-class-actions`](#prefer-class-actions), [`prefer-function-actions`](#prefer-function-actions).
+
+#### Choosing a state style
+
+Enable **only one** of these rules. The recommended configuration selects classes.
+To select plain objects, add this configuration after `kiss.configs.recommended`:
+
+```ts
+rules: {
+  'kiss-for-react/prefer-class-state': 'off',
+  'kiss-for-react/prefer-plain-object-state': 'warn',
+}
+```
+
+These rules check the **root state**, not the values inside it. A plain object state
+can contain class instances, and a class state can contain plain objects. The choice
+of state style is separate from the choice of action style.
+
+Both rules check explicit state types in `Store<State>`, `KissAction<State>`,
+`createStore<State>()`, `new Store<State>()`, `configureActions<State>()`, and
+`createAction<State, ...>()`. They also check `initialState` in store creation when
+no state type is given. Warnings point to the state type or initial value at each use.
+Named import aliases and namespace imports from `kiss-for-react` and
+`kiss-for-react/server` are supported.
+
+With TypeScript type information, the rules resolve imported state types and inferred
+factory results. Without it, they resolve local classes, interfaces, type aliases,
+object literals, and variables initialized with those values. Unknown types, generic
+parameters, unions, intersections, primitive states, arrays, and built-in or library
+classes are left alone. Re-exports of Kiss helpers through application modules are not
+followed. Neither rule changes code automatically or offers conversion suggestions.
+
+These rules do not replace `missing-state-class`: that rule requires `@stateClass`
+on existing state classes and does not require the state to use classes.
+
 ### missing-state-class
 
 An optional warning for each detected state class without its own `@stateClass` decorator
@@ -2431,13 +2512,126 @@ async. Rules inspect the factory's definition when source is available. If sourc
 unavailable, rules leave that classification unknown. Class actions retain their existing
 checks and suggestions. See the [complete function-action examples](https://kissforreact.org/react/basics/function-actions).
 
+### prefer-class-actions
+
+Recommended severity: **warn**. Enabled in `kiss.configs.recommended`.
+Reports function action definitions made with the Kiss `createAction` export or a helper
+returned by `configureActions<State>()`. Class action definitions pass.
+
+```ts
+import {configureActions, KissAction} from 'kiss-for-react';
+const createAction = configureActions<number>();
+
+// Warning: define this action as a class.
+const Increment = (amount: number) => createAction({
+  type: Increment,
+  reduce(): number { return this.state + amount; },
+});
+
+// Passes prefer-class-actions.
+class IncrementAction extends KissAction<number> {
+  constructor(readonly amount: number) { super(); }
+  reduce() { return this.state + this.amount; }
+}
+```
+
+The rule recognizes arrow functions, function declarations, and function expressions.
+It follows named imports, aliases, namespace imports, and locally configured helpers
+from `kiss-for-react` and `kiss-for-react/server`. With TypeScript type information, it
+also follows imported and re-exported helpers whose source the existing detection
+helpers can resolve. Without type information, only relationships established in the
+current file are checked. The action definition must be an object literal supplied
+directly to the creator. Definitions stored in separate variables are not followed.
+
+Each factory receives one warning, at its name when available. Calls to existing action
+factories, dispatch calls, hooks, imports, and re-exports receive no style warning.
+An ordinary factory that returns `new ExistingAction()` also passes.
+
+See also: [`prefer-class-state`](#prefer-class-state), [`prefer-plain-object-state`](#prefer-plain-object-state), [`prefer-function-actions`](#prefer-function-actions).
+
+### prefer-function-actions
+
+Recommended severity: **warn**. This rule is **opt-in** and is not enabled in
+`kiss.configs.recommended`. Reports concrete classes that directly extend the actual
+Kiss `KissAction` export. Function action definitions pass.
+
+```ts
+import {configureActions, KissAction} from 'kiss-for-react';
+const createAction = configureActions<number>();
+
+// Warning: define this action with createAction.
+class IncrementAction extends KissAction<number> {
+  constructor(readonly amount: number) { super(); }
+  reduce() { return this.state + this.amount; }
+}
+
+// Passes prefer-function-actions.
+const Increment = (amount: number) => createAction({
+  type: Increment,
+  reduce(): number { return this.state + amount; },
+});
+```
+
+Class declarations and class expressions are checked once, at the class name or the
+assigned variable name when available. Named imports, renamed imports, namespace imports,
+and local constant aliases of `KissAction` are supported. With type information, the rule
+also follows supported re-exports of `KissAction` through application modules. Without
+type information, an imported application base cannot be resolved and is left alone.
+An unrelated class named `KissAction`, or a class with a `reduce()` method, is not enough
+to trigger a warning. Unknown origins are left alone.
+
+The following classes are exempt:
+
+- Abstract action classes.
+- Actions that extend a custom application base class, including further subclasses.
+  Function actions cannot use a base class or preserve its inherited behavior. Even an
+  empty custom base is exempt; the rule does not attempt to prove conversion safety.
+- `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush`, `ServerPush`, and
+  `LoadPages` actions, including their direct and indirect subclasses. These features
+  require class inheritance.
+
+A re-export or constant alias of `KissAction` is still the same class, so it does not
+create a custom-base exception. Neither rule converts actions or checks their uses to
+prove that a conversion would preserve behavior.
+
+See also: [`prefer-class-state`](#prefer-class-state), [`prefer-plain-object-state`](#prefer-plain-object-state), [`prefer-class-actions`](#prefer-class-actions).
+
+#### Choosing an action style
+
+Enable **only one** of these two rules. To require class actions, use the recommended
+configuration or add this configuration after it:
+
+```ts
+rules: {
+  'kiss-for-react/prefer-class-actions': 'warn',
+  'kiss-for-react/prefer-function-actions': 'off',
+}
+```
+
+To require function actions, add this configuration after `kiss.configs.recommended`:
+
+```ts
+rules: {
+  'kiss-for-react/prefer-class-actions': 'off',
+  'kiss-for-react/prefer-function-actions': 'warn',
+  'kiss-for-react/extend-base-action': 'off',
+}
+```
+
+Disable `extend-base-action` for the function style because that rule recommends an
+application base class. Function actions cannot extend an application base class.
+
+Both style rules have **no automatic fix and no editor conversion suggestion**.
+Changing styles can affect constructors, closures, `this`, return types, inheritance,
+dispatch calls, hooks, public members, and action identity. Review those changes manually.
+
 ### function-action-return-types
 
 Recommended severity: **warn**. Applies only to TypeScript function-action definitions.
 Require an explicit return type on:
 
 - Every `reduce`, including methods, directly supplied functions, and arrow expressions.
-- Every getter, including custom getters and `statusKey`.
+- Every getter, including custom getters and `scopeKey`.
 - `abortReduce`, `shouldRetry`, and `createPollingAction`.
 
 Examples: `reduce(): State`, `async reduce(): AsyncReducer<State>`,
@@ -2542,6 +2736,8 @@ source. The class-only rules have no corresponding function-action declaration t
 | `lifecycle-method-call` | Definition/source |
 | `missing-initial-state` | Shared |
 | `missing-key-params` | Definition/source |
+| `prefer-class-state` | Root state uses; independent of action declaration |
+| `prefer-plain-object-state` | Root state uses; independent of action declaration |
 | `missing-state-class` | State-class-only by design; independent of action declaration |
 | `missing-super-in-override` | Class-only by design: inheritance or specialized classes |
 | `new-values-in-use-object` | Shared |
@@ -2550,6 +2746,8 @@ source. The class-only rules have no corresponding function-action declaration t
 | `non-state-object-in-state` | State-class-only by design; independent of action declaration |
 | `polling-action-restarts-polling` | Definition/source |
 | `polling-with-caveat` | Definition/source |
+| `prefer-class-actions` | Definition/source |
+| `prefer-function-actions` | Class-only: ordinary concrete actions without custom inheritance |
 | `prefer-readonly-collections` | State-class-only by design; independent of action declaration |
 | `prefer-return-null` | Definition/source |
 | `prefer-state-parameter` | Definition/source |

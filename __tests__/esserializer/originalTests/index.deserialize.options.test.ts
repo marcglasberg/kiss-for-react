@@ -2,7 +2,7 @@
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
 import User from './fixture/User';
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 describe('Test special object properties', () => {
 
@@ -11,8 +11,8 @@ describe('Test special object properties', () => {
     const user = new User('P123456', 'Mike');
     // @ts-expect-error -- `location` is added with Object.defineProperty in the constructor, so it is not in the type.
     user.location = 'Zhejiang_Ningbo';
-    const serializedString = ESSerializer.serialize(user);
-    const deserializedObj = ESSerializer.deserialize(serializedString, [User]);
+    const serializedString = Serializer.serialize(user);
+    const deserializedObj = Serializer.deserialize(serializedString, [User]);
     expect(deserializedObj.location).toBe('Zhejiang : Ningbo');
     expect(typeof Object.getOwnPropertyDescriptor(deserializedObj, 'location')!.get).toBe('function');
     expect(typeof Object.getOwnPropertyDescriptor(deserializedObj, 'location')!.set).toBe('function');
@@ -21,8 +21,8 @@ describe('Test special object properties', () => {
   // TODO: This test is from the original Esserializer, and it's not working.
   // test('can serialize and deserialize read only property defined in class constructor', () => {
   //   const user = new User('P123456', 'Mike');
-  //   const serializedString = ESSerializer.serialize(user);
-  //   const deserializedObj = ESSerializer.deserialize(serializedString, [User], {
+  //   const serializedString = Serializer.serialize(user);
+  //   const deserializedObj = Serializer.deserialize(serializedString, [User], {
   //     fieldsForConstructorParameters: ['idNum', 'name']
   //   });
   //   expect(deserializedObj.displayName).toBe('P123456_Mike');
@@ -35,8 +35,8 @@ describe('Test special object properties', () => {
   // TODO: This test is from the original Esserializer, and it's not working.
   // test('can deal with invalid field that is passed to class constructor', () => {
   //   const user = new User('P123456', 'Mike');
-  //   const serializedString = ESSerializer.serialize(user);
-  //   const deserializedObj = ESSerializer.deserialize(serializedString, [User], {
+  //   const serializedString = Serializer.serialize(user);
+  //   const deserializedObj = Serializer.deserialize(serializedString, [User], {
   //     fieldsForConstructorParameters: ['notExistedField', 'name']
   //   });
   //   expect(deserializedObj.displayName).toBe('[object Object]_Mike');
@@ -45,8 +45,8 @@ describe('Test special object properties', () => {
   // TODO: This test is from the original Esserializer, and it's not working.
   // test('can deal with redundant field that is passed to class constructor', () => {
   //   const user = new User('P123456', 'Mike');
-  //   const serializedString = ESSerializer.serialize(user);
-  //   const deserializedObj = ESSerializer.deserialize(serializedString, [User], {
+  //   const serializedString = Serializer.serialize(user);
+  //   const deserializedObj = Serializer.deserialize(serializedString, [User], {
   //     fieldsForConstructorParameters: ['idNum', 'name', 'redundantField']
   //   });
   //   expect(deserializedObj.displayName).toBe('P123456_Mike');
@@ -55,8 +55,8 @@ describe('Test special object properties', () => {
   // TODO: This test is from the original Esserializer, and it's not working.
   // test('can deal with missing field that is passed to class constructor', () => {
   //   const user = new User('P123456', 'Mike');
-  //   const serializedString = ESSerializer.serialize(user);
-  //   const deserializedObj = ESSerializer.deserialize(serializedString, [User], {
+  //   const serializedString = Serializer.serialize(user);
+  //   const deserializedObj = Serializer.deserialize(serializedString, [User], {
   //     fieldsForConstructorParameters: ['idNum']
   //   });
   //   expect(deserializedObj.displayName).toBe('P123456_[object Object]');
@@ -64,7 +64,7 @@ describe('Test special object properties', () => {
 
   test('can retain raw property text value during deserialization', () => {
     const text = '{"user":"Alice","data":{"row":1234,"column":21,"url":"https://example.com"}}';
-    const deserializedObj = ESSerializer.deserialize(text, [], {
+    const deserializedObj = Serializer.deserialize(text, [], {
       rawProperties: ['data']
     });
     expect(deserializedObj.data).toBe('{"row":1234,"column":21,"url":"https://example.com"}');
@@ -72,7 +72,7 @@ describe('Test special object properties', () => {
 
   test('can ignore properties during deserialization', () => {
     const text = '{"user":"Alice","data":{"row":1234,"column":21,"url":"https://example.com"}}';
-    const deserializedObj = ESSerializer.deserialize(text, [], {
+    const deserializedObj = Serializer.deserialize(text, [], {
       ignoreProperties: ['data']
     });
     expect(deserializedObj.data).toBeUndefined();

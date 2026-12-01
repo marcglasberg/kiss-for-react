@@ -458,7 +458,7 @@ Bdd(feature)
   .given('The first page loaded, and a server that answers when the test says so.')
   .when('"next" is dispatched, and then "next" again, while the first one is still running.')
   .then('The second dispatch is aborted, and only one page is asked to the server.')
-  .and('While the first "next" runs, `isWaiting` is true for the action, with or without the statusKey.')
+  .and('While the first "next" runs, `isWaiting` is true for the action, with or without the scopeKey.')
   .and('When the server answers, the state has two pages.')
   .run(async (_) => {
     const server = new Server(10);
@@ -473,7 +473,7 @@ Bdd(feature)
     expect(second.isDispatchAborted).toBe(true);
     expect(server.log).toEqual(['forward 3']);
     expect(store.isWaiting(LoadTodos)).toBe(true);
-    expect(store.isWaiting(LoadTodos, { statusKey: null })).toBe(true);
+    expect(store.isWaiting(LoadTodos, { scopeKey: null })).toBe(true);
 
     server.resolve(0);
     await first;
@@ -596,11 +596,11 @@ Bdd(feature)
 // Several lists
 
 Bdd(feature)
-  .scenario('Loads of different lists (different `pagesKeyParams`) do not affect each other, and the statusKey tells which list is loading.')
+  .scenario('Loads of different lists (different `pagesKeyParams`) do not affect each other, and the scopeKey tells which list is loading.')
   .given('One action class that loads a list per id, with the first page of lists "a" and "b" loaded.')
   .and('A server that answers when the test says so.')
   .when('"next" is dispatched for "a", and then for "b".')
-  .then('Both run (the second is not aborted), and `isWaiting` with the statusKey is true for "a" and "b", but not for "c".')
+  .then('Both run (the second is not aborted), and `isWaiting` with the scopeKey is true for "a" and "b", but not for "c".')
   .and('When the server answers the request of "a".')
   .and('Then list "a" has two pages, list "b" still has one, and only "b" is still loading.')
   .run(async (_) => {
@@ -614,16 +614,16 @@ Bdd(feature)
     const promiseB = store.dispatchAndWait(new LoadList(server, 'b', 'next'));
     await flushMicrotasks();
     expect(server.requests.length).toBe(2);
-    expect(store.isWaiting(LoadList, { statusKey: 'a' })).toBe(true);
-    expect(store.isWaiting(LoadList, { statusKey: 'b' })).toBe(true);
-    expect(store.isWaiting(LoadList, { statusKey: 'c' })).toBe(false);
+    expect(store.isWaiting(LoadList, { scopeKey: 'a' })).toBe(true);
+    expect(store.isWaiting(LoadList, { scopeKey: 'b' })).toBe(true);
+    expect(store.isWaiting(LoadList, { scopeKey: 'c' })).toBe(false);
 
     server.resolve(0);
     await promiseA;
     expect(items(store.state.lists['a'])).toEqual([1, 2, 3, 4, 5, 6]);
     expect(items(store.state.lists['b'])).toEqual([1, 2, 3]);
-    expect(store.isWaiting(LoadList, { statusKey: 'a' })).toBe(false);
-    expect(store.isWaiting(LoadList, { statusKey: 'b' })).toBe(true);
+    expect(store.isWaiting(LoadList, { scopeKey: 'a' })).toBe(false);
+    expect(store.isWaiting(LoadList, { scopeKey: 'b' })).toBe(true);
 
     server.resolve(1);
     await promiseB;

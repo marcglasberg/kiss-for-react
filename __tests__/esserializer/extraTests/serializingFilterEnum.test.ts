@@ -1,7 +1,7 @@
 // The Esserializer code was copied and adapted from the original copyrighted work, MIT licensed, by cshao.
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 enum Filter {
   showAll = 'Showing ALL',
@@ -13,10 +13,10 @@ test('Filter enum', () => {
 
   const filter = Filter.showActive;
 
-  ESSerializer.registerClasses([Filter]);
+  Serializer.registerClasses([Filter]);
 
-  const serialized = ESSerializer.serialize(filter);
-  const deserialized = ESSerializer.deserialize(serialized);
+  const serialized = Serializer.serialize(filter);
+  const deserialized = Serializer.deserialize(serialized);
 
   function isFilter(value: any): value is Filter {
     return Object.values(Filter).includes(value);

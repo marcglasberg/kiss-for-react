@@ -1,7 +1,7 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { ClassPersistor, StoreException } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
@@ -210,7 +210,7 @@ class MemoryStorage {
   serialized: string | null = null;
 
   persistor<St>(classes: any[], minified = false): ClassPersistor<St> {
-    ESSerializer.clearRegisteredClasses();
+    Serializer.clearRegisteredClasses();
     TestClassPersistor.pretendMinified = minified;
     return new TestClassPersistor<St>(
       async () => this.serialized,

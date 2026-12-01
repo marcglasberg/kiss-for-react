@@ -3,7 +3,7 @@ import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest'
 import React from 'react';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 import { ClassPersistor, Evt, EvtState, KissAction, Store, StoreProvider, useEvent } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
@@ -20,8 +20,8 @@ Bdd(feature)
     const store = new Store<State>({initialState: State.initialState, logger: () => {}});
     const original = new State(new Evt('Hi'), Evt.spent(), new EvtState('pulse'), EvtState.spent());
 
-    const serialized = ESSerializer.serialize(original);
-    const restored: State = ESSerializer.deserialize(serialized, [State]);
+    const serialized = Serializer.serialize(original);
+    const restored: State = Serializer.deserialize(serialized, [State]);
 
     expect(restored).toBeInstanceOf(State);
     expect(restored.textEvt).toBeInstanceOf(Evt);
@@ -46,13 +46,13 @@ Bdd(feature)
     circular.self = circular;
     const original = new State(new Evt<string>((() => 'secret') as any), Evt.spent(), new EvtState(circular), EvtState.spent());
 
-    const serialized = ESSerializer.serialize(original);
+    const serialized = Serializer.serialize(original);
     expect(serialized).not.toContain('secret');
     expect(serialized).not.toContain('circular');
     expect(serialized).toContain('@Evt');
     expect(serialized).toContain('@EvtState');
 
-    const restored: State = ESSerializer.deserialize(serialized, [State]);
+    const restored: State = Serializer.deserialize(serialized, [State]);
     expect(restored.textEvt).toBeInstanceOf(Evt);
     expect(restored.pulseEvt).toBeInstanceOf(EvtState);
   });

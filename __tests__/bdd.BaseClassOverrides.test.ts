@@ -162,21 +162,21 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A LoadPages action that overrides statusKey can\'t be dispatched.')
+  .scenario('A LoadPages action that overrides scopeKey can\'t be dispatched.')
   .given('An action that extends LoadPages.')
-  .and('The action overrides the statusKey getter.')
+  .and('The action overrides the scopeKey getter.')
   .when('The action is dispatched.')
-  .then('The dispatch throws a StoreException, which says the action must not override statusKey.')
+  .then('The dispatch throws a StoreException, which says the action must not override scopeKey.')
   .run(async (_) => {
     // Given:
-    class LoadNumbersWithStatusKey extends LoadNumbers {
-      get statusKey() { return 'numbers'; }
+    class LoadNumbersWithScopeKey extends LoadNumbers {
+      get scopeKey() { return 'numbers'; }
     }
 
     const store = new Store<State>({ initialState: new State(), logger });
 
     // When/Then:
-    expect(() => store.dispatch(new LoadNumbersWithStatusKey())).toThrow(StoreException);
-    expect(() => store.dispatch(new LoadNumbersWithStatusKey())).toThrow('must not override `statusKey`');
+    expect(() => store.dispatch(new LoadNumbersWithScopeKey())).toThrow(StoreException);
+    expect(() => store.dispatch(new LoadNumbersWithScopeKey())).toThrow('must not override `scopeKey`');
     expect(store.state.pages).toBe(null);
   });

@@ -41,6 +41,11 @@ const NAMING_RULES = [
 // The same as `testing/demo/eslint.config.mjs`, but with the plugin's source, instead of the built plugin.
 function createEslint(): ESLint {
   const allRules: Linter.RulesRecord = {...(plugin.configs.recommended.rules as Linter.RulesRecord)};
+  // Style rules apply only to their own demos, with one style per file.
+  allRules['kiss-for-react/prefer-class-actions'] = 'off';
+  allRules['kiss-for-react/prefer-function-actions'] = 'off';
+  allRules['kiss-for-react/prefer-class-state'] = 'off';
+  allRules['kiss-for-react/prefer-plain-object-state'] = 'off';
   for (const name of Object.keys(plugin.rules)) {
     const rule = `kiss-for-react/${name}`;
     if (!NAMING_RULES.includes(rule) && name !== 'missing-state-class') allRules[rule] ??= 'warn';
@@ -59,6 +64,8 @@ function createEslint(): ESLint {
         rules: allRules,
         linterOptions: {reportUnusedDisableDirectives: 'warn'},
       },
+      {files: ['class-state.ts'], rules: {'kiss-for-react/prefer-class-state': 'warn'}},
+      {files: ['plain-object-state.ts'], rules: {'kiss-for-react/prefer-plain-object-state': 'warn'}},
       {
         files: ['state-annotations.ts'],
         rules: {'kiss-for-react/missing-state-class': 'warn'},
@@ -66,6 +73,17 @@ function createEslint(): ESLint {
       {
         files: ['naming.ts'],
         rules: Object.fromEntries(NAMING_RULES.map((rule) => [rule, 'warn'])),
+      },
+      {
+        files: ['class-style.ts'],
+        rules: {'kiss-for-react/prefer-class-actions': 'warn'},
+      },
+      {
+        files: ['function-style.ts'],
+        rules: {
+          'kiss-for-react/prefer-function-actions': 'warn',
+          'kiss-for-react/extend-base-action': 'off',
+        },
       },
     ],
   });

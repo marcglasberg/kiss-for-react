@@ -42,7 +42,7 @@ Feature: Lint: the rules that know LoadPages actions
       | an abortDispatch that does not call super.abortDispatch()        | abortDispatch() { return this.state.todos === null; }      | abortDispatch  | doesn't call `super.abortDispatch()`                                                                                          |
       | an ignoreFresh getter that does not read super.ignoreFresh       | get ignoreFresh() { return this.force; }\n  force = false; | ignoreFresh    | doesn't read `super.ignoreFresh`, so a `'next'` or `'previous'` of this `LoadPages` is aborted while the list is fresh        |
       | an ignoreThrottle getter that does not read super.ignoreThrottle | get ignoreThrottle() { return true; }                      | ignoreThrottle | doesn't read `super.ignoreThrottle`, so a `'next'` or `'previous'` of this `LoadPages` is aborted while the list is throttled |
-      | a statusKey getter                                               | get statusKey() { return 'todos'; }                        | statusKey      | Don't override `statusKey` in a `LoadPages`                                                                                   |
+      | a scopeKey getter                                               | get scopeKey() { return 'todos'; }                        | scopeKey      | Don't override `scopeKey` in a `LoadPages`                                                                                   |
 
   Scenario Outline: In a LoadPages, overrides that keep its loading rules are fine.
     Given A LoadPages with {Override}.
@@ -52,7 +52,7 @@ Feature: Lint: the rules that know LoadPages actions
       | Override                                                 | Code                                                                              |
       | an abortDispatch that calls super.abortDispatch()        | abortDispatch() { return super.abortDispatch() \|\| this.state.todos === null; }  |
       | an ignoreFresh getter that reads super.ignoreFresh       | get ignoreFresh() { return this.force \|\| super.ignoreFresh; }\n  force = false; |
-      | pagesKeyParams, instead of statusKey                     | pagesKeyParams() { return 'todos'; }                                              |
+      | pagesKeyParams, instead of scopeKey                     | pagesKeyParams() { return 'todos'; }                                              |
       | the same overrides, in an action that is not a LoadPages |                                                                                   |
 
   Scenario Outline: A LoadPages with fields, without pagesKeyParams, is a warning.

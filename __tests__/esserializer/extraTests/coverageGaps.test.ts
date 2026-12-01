@@ -1,4 +1,4 @@
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 import { getClassMappingFromClassArray } from '../../../src/Esserializer/deserializer';
 
 class Item {
@@ -6,15 +6,15 @@ class Item {
   }
 }
 
-describe('ESSerializer coverage gaps', () => {
+describe('Serializer coverage gaps', () => {
 
-  beforeEach(() => ESSerializer.clearRegisteredClasses());
+  beforeEach(() => Serializer.clearRegisteredClasses());
 
   describe('Map', () => {
     test('round-trips a Map with primitive and class keys/values', () => {
       const map = new Map<any, any>([['a', 1], [2, new Item('x')], [new Item('k'), [1, 2]]]);
-      const text = ESSerializer.serialize(map);
-      const result = ESSerializer.deserialize(text, [Item]);
+      const text = Serializer.serialize(map);
+      const result = Serializer.deserialize(text, [Item]);
       expect(result).toBeInstanceOf(Map);
       const entries = Array.from(result.entries()) as any[];
       expect(entries[0]).toEqual(['a', 1]);
@@ -26,13 +26,13 @@ describe('ESSerializer coverage gaps', () => {
     });
 
     test('round-trips an empty Map', () => {
-      const result = ESSerializer.deserialize(ESSerializer.serialize(new Map()));
+      const result = Serializer.deserialize(Serializer.serialize(new Map()));
       expect(result).toBeInstanceOf(Map);
       expect(result.size).toBe(0);
     });
 
     test('round-trips a Map nested inside an object', () => {
-      const result = ESSerializer.deserialize(ESSerializer.serialize({ m: new Map([['k', 'v']]) }));
+      const result = Serializer.deserialize(Serializer.serialize({ m: new Map([['k', 'v']]) }));
       expect(result.m).toBeInstanceOf(Map);
       expect(result.m.get('k')).toBe('v');
     });
@@ -41,7 +41,7 @@ describe('ESSerializer coverage gaps', () => {
   describe('function properties', () => {
     test('are not serialized', () => {
       const obj = { a: 1, fn: () => 1 };
-      expect(JSON.parse(ESSerializer.serialize(obj))).toEqual({ a: 1 });
+      expect(JSON.parse(Serializer.serialize(obj))).toEqual({ a: 1 });
     });
   });
 
@@ -55,17 +55,17 @@ describe('ESSerializer coverage gaps', () => {
     }
 
     test('is used as the saved type, and to find the class when deserializing', () => {
-      const text = ESSerializer.serialize(new Named());
+      const text = Serializer.serialize(new Named());
       expect(JSON.parse(text)['*type']).toBe('CustomName');
-      const result = ESSerializer.deserialize(text, [Named]);
+      const result = Serializer.deserialize(text, [Named]);
       expect(result).toBeInstanceOf(Named);
       expect(result.value).toBe(1);
     });
 
     test('inherited from a parent class is ignored', () => {
-      const text = ESSerializer.serialize(new SubNamed());
+      const text = Serializer.serialize(new SubNamed());
       expect(JSON.parse(text)['*type']).toBe('SubNamed');
-      expect(ESSerializer.deserialize(text, [SubNamed])).toBeInstanceOf(SubNamed);
+      expect(Serializer.deserialize(text, [SubNamed])).toBeInstanceOf(SubNamed);
     });
   });
 
@@ -80,7 +80,7 @@ describe('ESSerializer coverage gaps', () => {
 
     test('passes saved fields to the constructor, and {} for missing ones', () => {
       const text = '{"*type":"Point","x":5}';
-      const result = ESSerializer.deserialize(text, [Point], { fieldsForConstructorParameters: ['x', 'y'] });
+      const result = Serializer.deserialize(text, [Point], { fieldsForConstructorParameters: ['x', 'y'] });
       expect(result).toBeInstanceOf(Point);
       expect(result.received).toEqual([5, {}]);
       expect(result.x).toBe(5);
@@ -101,13 +101,13 @@ describe('ESSerializer coverage gaps', () => {
     }
 
     test('fall back to an object with the class prototype (no constructor params)', () => {
-      const result = ESSerializer.deserialize('{"*type":"AlwaysThrows","a":1}', [AlwaysThrows]);
+      const result = Serializer.deserialize('{"*type":"AlwaysThrows","a":1}', [AlwaysThrows]);
       expect(result).toBeInstanceOf(AlwaysThrows);
       expect(result.a).toBe(1);
     });
 
     test('fall back to an object with the class prototype (after trying all fallback params)', () => {
-      const result = ESSerializer.deserialize('{"*type":"AlwaysThrowsWithParams","a":1}', [AlwaysThrowsWithParams]);
+      const result = Serializer.deserialize('{"*type":"AlwaysThrowsWithParams","a":1}', [AlwaysThrowsWithParams]);
       expect(result).toBeInstanceOf(AlwaysThrowsWithParams);
       expect(result.a).toBe(1);
     });
@@ -121,7 +121,7 @@ describe('ESSerializer coverage gaps', () => {
     }
 
     test('is retried with the next fallback parameter until one works', () => {
-      const result = ESSerializer.deserialize('{"*type":"NeedsString","v":2}', [NeedsString]);
+      const result = Serializer.deserialize('{"*type":"NeedsString","v":2}', [NeedsString]);
       expect(result).toBeInstanceOf(NeedsString);
       expect(result.v).toBe(2);
     });
@@ -136,7 +136,7 @@ describe('ESSerializer coverage gaps', () => {
       OldStyle.prototype.hello = function () {
         return 'hi';
       };
-      const result = ESSerializer.deserialize('{"*type":"OldStyle","v":3}', [OldStyle]);
+      const result = Serializer.deserialize('{"*type":"OldStyle","v":3}', [OldStyle]);
       expect(result).toBeInstanceOf(OldStyle as any);
       expect(result.created).toBe(true);
       expect(result.hello()).toBe('hi');
@@ -149,7 +149,7 @@ describe('ESSerializer coverage gaps', () => {
       }
 
       NoCtor.prototype = { hello: () => 'hi' };
-      const result = ESSerializer.deserialize('{"*type":"NoCtor","v":4}', [NoCtor]);
+      const result = Serializer.deserialize('{"*type":"NoCtor","v":4}', [NoCtor]);
       expect(result.created).toBe(true);
       expect(result.hello()).toBe('hi');
       expect(result.v).toBe(4);
@@ -161,7 +161,7 @@ describe('ESSerializer coverage gaps', () => {
       }
 
       Throws.prototype.hello = () => 'hi';
-      const result = ESSerializer.deserialize('{"*type":"Throws","v":5}', [Throws]);
+      const result = Serializer.deserialize('{"*type":"Throws","v":5}', [Throws]);
       expect(result).toBeInstanceOf(Throws as any);
       expect(result.v).toBe(5);
     });
@@ -180,7 +180,7 @@ describe('ESSerializer coverage gaps', () => {
 
     test('get the saved values, and stay read-only', () => {
       const text = '{"*type":"WithReadOnly","id":"saved","config":{"fixed":2,"free":3,"added":4}}';
-      const result: any = ESSerializer.deserialize(text, [WithReadOnly]);
+      const result: any = Serializer.deserialize(text, [WithReadOnly]);
       expect(result).toBeInstanceOf(WithReadOnly);
       expect(result.id).toBe('saved');
       expect(result.config.fixed).toBe(2);
@@ -199,7 +199,7 @@ describe('ESSerializer coverage gaps', () => {
         }
       }
       const text = '{"*type":"FrozenPair","a":1,"b":{"c":2}}';
-      const result: any = ESSerializer.deserialize(text, [FrozenPair]);
+      const result: any = Serializer.deserialize(text, [FrozenPair]);
       expect(result).toBeInstanceOf(FrozenPair);
       expect({ a: result.a, c: result.b.c }).toEqual({ a: 1, c: 2 });
       expect(Object.isFrozen(result)).toBe(true);
@@ -215,7 +215,7 @@ describe('ESSerializer coverage gaps', () => {
       }
       const original = new FrozenRegistry('saved');
       original.set('a', 1);
-      const result: any = ESSerializer.deserialize(ESSerializer.serialize(original), [FrozenRegistry]);
+      const result: any = Serializer.deserialize(Serializer.serialize(original), [FrozenRegistry]);
       expect(result).toBeInstanceOf(FrozenRegistry);
       expect(result.get('a')).toBe(1);
       expect(result.label).toBe('default');
@@ -232,7 +232,7 @@ describe('getClassMappingFromClassArray', () => {
 describe('serialize options', () => {
   test('ignoreProperties and interceptProperties do not change the serialized object', () => {
     const obj = { name: 'Tiger', age: 42 };
-    ESSerializer.serialize(obj, {
+    Serializer.serialize(obj, {
       ignoreProperties: ['name'],
       interceptProperties: { age: (value: any) => value + 1 },
     });
@@ -241,7 +241,7 @@ describe('serialize options', () => {
 
   test('interceptProperties can add a property the object does not have', () => {
     const obj = { a: 1 };
-    const text = ESSerializer.serialize(obj, {
+    const text = Serializer.serialize(obj, {
       interceptProperties: { extra: function (this: any) { return this.a + 1; } },
     });
     expect(JSON.parse(text)).toEqual({ a: 1, extra: 2 });
@@ -249,7 +249,7 @@ describe('serialize options', () => {
   });
 
   test('an ignored property is not added back by an interceptor', () => {
-    const text = ESSerializer.serialize({ a: 1, b: 2 }, {
+    const text = Serializer.serialize({ a: 1, b: 2 }, {
       ignoreProperties: ['b', 'c'],
       interceptProperties: { b: () => 3, c: () => 4 },
     });
@@ -258,14 +258,14 @@ describe('serialize options', () => {
 });
 
 describe('behavior fixes', () => {
-  beforeEach(() => ESSerializer.clearRegisteredClasses());
+  beforeEach(() => Serializer.clearRegisteredClasses());
 
   test('function-style class constructors get each parameter separately', () => {
     function Pair(this: any, a: any, b: any) {
       this.args = [a, b];
     }
 
-    const result = ESSerializer.deserialize('{"*type":"Pair","x":7}', [Pair], {
+    const result = Serializer.deserialize('{"*type":"Pair","x":7}', [Pair], {
       fieldsForConstructorParameters: ['x', 'y'],
     });
     expect(result.args).toEqual([7, {}]);
@@ -273,22 +273,22 @@ describe('behavior fixes', () => {
 
   test('AggregateError inner values are deserialized with the given classes', () => {
     const error = new AggregateError([new Item('inner')], 'many');
-    const result = ESSerializer.deserialize(ESSerializer.serialize(error), [Item]);
+    const result = Serializer.deserialize(Serializer.serialize(error), [Item]);
     expect(result).toBeInstanceOf(AggregateError);
     expect(result.errors[0]).toBeInstanceOf(Item);
     expect(result.errors[0].name).toBe('inner');
   });
 
   test('deserializing an Intl object keeps its locale', () => {
-    const text = ESSerializer.serialize(new Intl.NumberFormat('de-DE'));
-    const result = ESSerializer.deserialize(text);
+    const text = Serializer.serialize(new Intl.NumberFormat('de-DE'));
+    const result = Serializer.deserialize(text);
     expect(result).toBeInstanceOf(Intl.NumberFormat);
     expect(result.resolvedOptions().locale).toBe('de-DE');
   });
 });
 
 describe('built-in values', () => {
-  const roundTrip = (value: any) => ESSerializer.deserialize(ESSerializer.serialize(value));
+  const roundTrip = (value: any) => Serializer.deserialize(Serializer.serialize(value));
 
   test('float typed arrays keep Infinity, -Infinity and NaN', () => {
     const result = roundTrip(new Float64Array([1.5, Infinity, -Infinity, NaN]));
@@ -319,8 +319,8 @@ describe('built-in values', () => {
   });
 
   test('the data of built-in values is saved in the *value field', () => {
-    expect(JSON.parse(ESSerializer.serialize(new Date(5)))).toEqual({ '*type': '@Date', '*value': 5 });
-    expect(JSON.parse(ESSerializer.serialize(new Set([1])))).toEqual({ '*type': '@Set', '*value': [1] });
-    expect(JSON.parse(ESSerializer.serialize(10n))).toEqual({ '*type': '@bigint', '*value': '10' });
+    expect(JSON.parse(Serializer.serialize(new Date(5)))).toEqual({ '*type': '@Date', '*value': 5 });
+    expect(JSON.parse(Serializer.serialize(new Set([1])))).toEqual({ '*type': '@Set', '*value': [1] });
+    expect(JSON.parse(Serializer.serialize(10n))).toEqual({ '*type': '@bigint', '*value': '10' });
   });
 });

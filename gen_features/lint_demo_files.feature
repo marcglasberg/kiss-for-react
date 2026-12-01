@@ -9,19 +9,23 @@ Feature: Lint: demo files
     And The eslint-disable lines at the top are exactly the rules the file shows.
     And With the eslint-disable lines, the file has no warnings at all.
     Examples: 
-      | File                 |
-      | actions.ts           |
-      | components.tsx       |
-      | debugging.ts         |
-      | dispatching.ts       |
-      | errors.ts            |
-      | function-actions.ts  |
-      | naming.ts            |
-      | reducers.ts          |
-      | state-annotations.ts |
-      | state-classes.ts     |
-      | state.ts             |
-      | user.test.ts         |
+      | File                  |
+      | actions.ts            |
+      | class-state.ts        |
+      | class-style.ts        |
+      | components.tsx        |
+      | debugging.ts          |
+      | dispatching.ts        |
+      | errors.ts             |
+      | function-actions.ts   |
+      | function-style.ts     |
+      | naming.ts             |
+      | plain-object-state.ts |
+      | reducers.ts           |
+      | state-annotations.ts  |
+      | state-classes.ts      |
+      | state.ts              |
+      | user.test.ts          |
 
   Scenario: Together, the demo files show all the rules of the plugin.
     Given All the demo files.

@@ -21,7 +21,7 @@ reporter(new FeatureFileReporter());
 failOnConsoleErrors();
 afterEach(unmountAll);
 
-const feature = new Feature('Status per key, with statusKey');
+const feature = new Feature('Status per key, with scopeKey');
 
 class State {
   constructor(readonly loaded: string[] = []) {}
@@ -29,7 +29,7 @@ class State {
 
 type Outcome = 'ok' | 'user exception' | 'error';
 
-/** Loads one user. Its `statusKey` is the user id. Stays pending until `finish` resolves. */
+/** Loads one user. Its `scopeKey` is the user id. Stays pending until `finish` resolves. */
 class LoadUser extends KissAction<State> {
   constructor(
     readonly userId: string,
@@ -39,7 +39,7 @@ class LoadUser extends KissAction<State> {
     super();
   }
 
-  get statusKey() {
+  get scopeKey() {
     return this.userId;
   }
 
@@ -51,13 +51,13 @@ class LoadUser extends KissAction<State> {
   }
 }
 
-/** Its `statusKey` is an array, compared by content. */
+/** Its `scopeKey` is an array, compared by content. */
 class LoadCart extends KissAction<State> {
   constructor(readonly userId: string, readonly cartId: number) {
     super();
   }
 
-  get statusKey() {
+  get scopeKey() {
     return [this.userId, this.cartId];
   }
 
@@ -66,7 +66,7 @@ class LoadCart extends KissAction<State> {
   }
 }
 
-/** Has no `statusKey`. */
+/** Has no `scopeKey`. */
 class LoadAll extends KissAction<State> {
   reduce(): null {
     throw new UserException('All failed.');
@@ -83,9 +83,9 @@ class CheckUser extends KissAction<State> {
 
   reduce() {
     this.result = {
-      waiting: this.isWaiting(LoadUser, { statusKey: this.userId }),
-      failed: this.isFailed(LoadUser, { statusKey: this.userId }),
-      message: this.exceptionFor(LoadUser, { statusKey: this.userId })?.message ?? null,
+      waiting: this.isWaiting(LoadUser, { scopeKey: this.userId }),
+      failed: this.isFailed(LoadUser, { scopeKey: this.userId }),
+      message: this.exceptionFor(LoadUser, { scopeKey: this.userId })?.message ?? null,
     };
     return null;
   }
@@ -108,9 +108,9 @@ async function dispatchAndSwallow(store: Store<State>, action: KissAction<State>
 // isWaiting
 
 Bdd(feature)
-  .scenario('`isWaiting` with a statusKey only sees the actions with that key.')
+  .scenario('`isWaiting` with a scopeKey only sees the actions with that key.')
   .given('Two LoadUser actions running, for users "a" and "b".')
-  .when('We ask `isWaiting` with and without a statusKey.')
+  .when('We ask `isWaiting` with and without a scopeKey.')
   .then('Without a key, it is true. With "a" or "b", it is true. With "c", it is false.')
   .and('When "a" finishes, `isWaiting` with "a" is false, but with "b" and without a key is still true.')
   .run(async (_) => {
@@ -121,14 +121,14 @@ Bdd(feature)
     const promiseB = store.dispatchAndWait(new LoadUser('b', finishB.promise));
 
     expect(store.isWaiting(LoadUser)).toBe(true);
-    expect(store.isWaiting(LoadUser, { statusKey: 'a' })).toBe(true);
-    expect(store.isWaiting(LoadUser, { statusKey: 'b' })).toBe(true);
-    expect(store.isWaiting(LoadUser, { statusKey: 'c' })).toBe(false);
+    expect(store.isWaiting(LoadUser, { scopeKey: 'a' })).toBe(true);
+    expect(store.isWaiting(LoadUser, { scopeKey: 'b' })).toBe(true);
+    expect(store.isWaiting(LoadUser, { scopeKey: 'c' })).toBe(false);
 
     finishA.resolve();
     await promiseA;
-    expect(store.isWaiting(LoadUser, { statusKey: 'a' })).toBe(false);
-    expect(store.isWaiting(LoadUser, { statusKey: 'b' })).toBe(true);
+    expect(store.isWaiting(LoadUser, { scopeKey: 'a' })).toBe(false);
+    expect(store.isWaiting(LoadUser, { scopeKey: 'b' })).toBe(true);
     expect(store.isWaiting(LoadUser)).toBe(true);
 
     finishB.resolve();
@@ -138,9 +138,9 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('`isWaiting` with a statusKey is false for an action that has no statusKey.')
-  .given('An action class that does not override `statusKey`, running.')
-  .when('We ask `isWaiting` with some statusKey.')
+  .scenario('`isWaiting` with a scopeKey is false for an action that has no scopeKey.')
+  .given('An action class that does not override `scopeKey`, running.')
+  .when('We ask `isWaiting` with some scopeKey.')
   .then('It is false, while `isWaiting` without a key is true.')
   .run(async (_) => {
     const store = createStore();
@@ -152,7 +152,7 @@ Bdd(feature)
 
     const promise = store.dispatchAndWait(new LoadSomething());
     expect(store.isWaiting(LoadSomething)).toBe(true);
-    expect(store.isWaiting(LoadSomething, { statusKey: 'a' })).toBe(false);
+    expect(store.isWaiting(LoadSomething, { scopeKey: 'a' })).toBe(false);
     finish.resolve();
     await promise;
   });
@@ -161,9 +161,9 @@ Bdd(feature)
 // isFailed and exceptionFor
 
 Bdd(feature)
-  .scenario('`isFailed` and `exceptionFor` with a statusKey only see the failures with that key.')
+  .scenario('`isFailed` and `exceptionFor` with a scopeKey only see the failures with that key.')
   .given('LoadUser failed for users "a" and "b", with different UserExceptions.')
-  .when('We ask `isFailed` and `exceptionFor` with and without a statusKey.')
+  .when('We ask `isFailed` and `exceptionFor` with and without a scopeKey.')
   .then('Without a key, `isFailed` is true, and `exceptionFor` is the most recent failure ("b").')
   .and('With "a" or "b", `isFailed` is true and `exceptionFor` is the exception of that user.')
   .and('With "c", `isFailed` is false and `exceptionFor` is null.')
@@ -175,17 +175,17 @@ Bdd(feature)
     expect(store.isFailed(LoadUser)).toBe(true);
     expect(store.exceptionFor(LoadUser)?.message).toBe('User b failed.');
 
-    expect(store.isFailed(LoadUser, { statusKey: 'a' })).toBe(true);
-    expect(store.exceptionFor(LoadUser, { statusKey: 'a' })?.message).toBe('User a failed.');
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(true);
-    expect(store.exceptionFor(LoadUser, { statusKey: 'b' })?.message).toBe('User b failed.');
+    expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(true);
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'a' })?.message).toBe('User a failed.');
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(true);
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'b' })?.message).toBe('User b failed.');
 
-    expect(store.isFailed(LoadUser, { statusKey: 'c' })).toBe(false);
-    expect(store.exceptionFor(LoadUser, { statusKey: 'c' })).toBe(null);
+    expect(store.isFailed(LoadUser, { scopeKey: 'c' })).toBe(false);
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'c' })).toBe(null);
   });
 
 Bdd(feature)
-  .scenario('Dispatching an action again clears only the failure with the same statusKey.')
+  .scenario('Dispatching an action again clears only the failure with the same scopeKey.')
   .given('LoadUser failed for users "a" and "b".')
   .when('LoadUser for "a" is dispatched again, and succeeds.')
   .then('The failure of "a" is cleared, but "b" is still failed.')
@@ -197,14 +197,14 @@ Bdd(feature)
 
     await store.dispatchAndWait(new LoadUser('a'));
 
-    expect(store.isFailed(LoadUser, { statusKey: 'a' })).toBe(false);
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(true);
     expect(store.isFailed(LoadUser)).toBe(true);
     expect(store.exceptionFor(LoadUser)?.message).toBe('User b failed.');
   });
 
 Bdd(feature)
-  .scenario('Failing again with the same statusKey replaces the previous failure.')
+  .scenario('Failing again with the same scopeKey replaces the previous failure.')
   .given('LoadUser failed for user "a" with one message.')
   .when('LoadUser for "a" fails again with another message.')
   .then('`exceptionFor` with "a" returns the new message, and there is only one failure for "a".')
@@ -213,17 +213,17 @@ Bdd(feature)
 
     class LoadUserWithMessage extends KissAction<State> {
       constructor(readonly userId: string, readonly message: string) { super(); }
-      get statusKey() { return this.userId; }
+      get scopeKey() { return this.userId; }
       async reduce(): Promise<null> { throw new UserException(this.message); }
     }
 
     await dispatchAndSwallow(store, new LoadUserWithMessage('a', 'first'));
     await dispatchAndSwallow(store, new LoadUserWithMessage('a', 'second'));
 
-    expect(store.exceptionFor(LoadUserWithMessage, { statusKey: 'a' })?.message).toBe('second');
+    expect(store.exceptionFor(LoadUserWithMessage, { scopeKey: 'a' })?.message).toBe('second');
 
     // Clearing "a" once leaves nothing: there was a single failure for "a".
-    store.clearExceptionFor(LoadUserWithMessage, { statusKey: 'a' });
+    store.clearExceptionFor(LoadUserWithMessage, { scopeKey: 'a' });
     expect(store.isFailed(LoadUserWithMessage)).toBe(false);
   });
 
@@ -240,21 +240,21 @@ Bdd(feature)
     await dispatchAndSwallow(store, new LoadUser('b', Promise.resolve(), 'user exception'));
     await dispatchAndSwallow(store, new LoadUser('c', Promise.resolve(), 'error'));
 
-    expect(store.isFailed(LoadUser, { statusKey: 'a' })).toBe(true);
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(true);
-    expect(store.isFailed(LoadUser, { statusKey: 'c' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: 'c' })).toBe(true);
 
-    expect(store.exceptionFor(LoadUser, { statusKey: 'a' })).toBe(null);
-    expect(store.exceptionFor(LoadUser, { statusKey: 'b' })?.message).toBe('User b failed.');
-    expect(store.exceptionFor(LoadUser, { statusKey: 'c' })).toBe(null);
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'a' })).toBe(null);
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'b' })?.message).toBe('User b failed.');
+    expect(store.exceptionFor(LoadUser, { scopeKey: 'c' })).toBe(null);
 
     expect(store.isFailed(LoadUser)).toBe(true);
     expect(store.exceptionFor(LoadUser)?.message).toBe('User b failed.');
   });
 
 Bdd(feature)
-  .scenario('A statusKey that is an array is compared by its content.')
-  .given('LoadCart, whose statusKey is `[userId, cartId]`, failed for user "a" and cart 1.')
+  .scenario('A scopeKey that is an array is compared by its content.')
+  .given('LoadCart, whose scopeKey is `[userId, cartId]`, failed for user "a" and cart 1.')
   .when('We ask `isFailed` with a new array with the same content, and with another content.')
   .then('The same content matches, and the other does not.')
   .run(async (_) => {
@@ -263,15 +263,15 @@ Bdd(feature)
       store.dispatch(new LoadCart('a', 1));
     } catch (_) { /* The UserException is not thrown, but just in case. */ }
 
-    expect(store.isFailed(LoadCart, { statusKey: ['a', 1] })).toBe(true);
-    expect(store.exceptionFor(LoadCart, { statusKey: ['a', 1] })?.message).toBe('Cart 1 of a failed.');
-    expect(store.isFailed(LoadCart, { statusKey: ['a', 2] })).toBe(false);
-    expect(store.isFailed(LoadCart, { statusKey: ['b', 1] })).toBe(false);
+    expect(store.isFailed(LoadCart, { scopeKey: ['a', 1] })).toBe(true);
+    expect(store.exceptionFor(LoadCart, { scopeKey: ['a', 1] })?.message).toBe('Cart 1 of a failed.');
+    expect(store.isFailed(LoadCart, { scopeKey: ['a', 2] })).toBe(false);
+    expect(store.isFailed(LoadCart, { scopeKey: ['b', 1] })).toBe(false);
   });
 
 Bdd(feature)
-  .scenario('An action without a statusKey is failed without a key, and is not seen with a key.')
-  .given('LoadAll, which does not override `statusKey`, failed.')
+  .scenario('An action without a scopeKey is failed without a key, and is not seen with a key.')
+  .given('LoadAll, which does not override `scopeKey`, failed.')
   .when('We ask `isFailed` without a key, and with some key.')
   .then('Without a key, it is true. With a key, it is false.')
   .run(async (_) => {
@@ -280,17 +280,17 @@ Bdd(feature)
 
     expect(store.isFailed(LoadAll)).toBe(true);
     expect(store.exceptionFor(LoadAll)?.message).toBe('All failed.');
-    expect(store.isFailed(LoadAll, { statusKey: 'a' })).toBe(false);
-    expect(store.exceptionFor(LoadAll, { statusKey: 'a' })).toBe(null);
+    expect(store.isFailed(LoadAll, { scopeKey: 'a' })).toBe(false);
+    expect(store.exceptionFor(LoadAll, { scopeKey: 'a' })).toBe(null);
   });
 
 // ---------------------------------------------------------------------------------------------
 // Clearing
 
 Bdd(feature)
-  .scenario('`clearExceptionFor` with a statusKey clears only that failure; without it, all of the type.')
+  .scenario('`clearExceptionFor` with a scopeKey clears only that failure; without it, all of the type.')
   .given('LoadUser failed for "a" and "b", and LoadAll failed.')
-  .when('We call `clearExceptionFor(LoadUser, { statusKey: "a" })`.')
+  .when('We call `clearExceptionFor(LoadUser, { scopeKey: "a" })`.')
   .then('Only "a" is cleared.')
   .and('When we call `clearExceptionFor(LoadUser)` without a key, "b" is cleared too, but LoadAll is still failed.')
   .run(async (_) => {
@@ -299,12 +299,12 @@ Bdd(feature)
     await dispatchAndSwallow(store, new LoadUser('b', Promise.resolve(), 'user exception'));
     store.dispatch(new LoadAll());
 
-    store.clearExceptionFor(LoadUser, { statusKey: 'a' });
-    expect(store.isFailed(LoadUser, { statusKey: 'a' })).toBe(false);
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(true);
+    store.clearExceptionFor(LoadUser, { scopeKey: 'a' });
+    expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(true);
 
     store.clearExceptionFor(LoadUser);
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(false);
     expect(store.isFailed(LoadUser)).toBe(false);
     expect(store.isFailed(LoadAll)).toBe(true);
   });
@@ -335,8 +335,8 @@ Bdd(feature)
     else await store.dispose();
 
     expect(store.isFailed(LoadUser)).toBe(false);
-    expect(store.isFailed(LoadUser, { statusKey: 'a' })).toBe(false);
-    expect(store.isFailed(LoadUser, { statusKey: 'b' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: 'b' })).toBe(false);
     expect(store.isFailed(LoadAll)).toBe(false);
     expect(store.exceptionFor(LoadUser)).toBe(null);
   });
@@ -345,9 +345,9 @@ Bdd(feature)
 // Inside actions
 
 Bdd(feature)
-  .scenario('Inside an action, `isWaiting`, `isFailed` and `exceptionFor` accept a statusKey.')
+  .scenario('Inside an action, `isWaiting`, `isFailed` and `exceptionFor` accept a scopeKey.')
   .given('LoadUser is running for "a", and failed for "b".')
-  .when('Another action checks "a" and "b" with a statusKey, in its reducer.')
+  .when('Another action checks "a" and "b" with a scopeKey, in its reducer.')
   .then('It sees "a" waiting and not failed, and "b" failed with its message, not waiting.')
   .run(async (_) => {
     const store = createStore();
@@ -372,16 +372,16 @@ Bdd(feature)
 
 /** A row for one user, showing its waiting, failed and exception status, and a button to clear it. */
 function UserRow({ userId }: { userId: string }) {
-  const isWaiting = useIsWaiting(LoadUser, { statusKey: userId });
-  const isFailed = useIsFailed(LoadUser, { statusKey: userId });
-  const error = useExceptionFor(LoadUser, { statusKey: userId });
+  const isWaiting = useIsWaiting(LoadUser, { scopeKey: userId });
+  const isFailed = useIsFailed(LoadUser, { scopeKey: userId });
+  const error = useExceptionFor(LoadUser, { scopeKey: userId });
   const clearExceptionFor = useClearExceptionFor();
   return (
     <div>
       <span data-testid={`row-${userId}`}>
         {userId}:{isWaiting ? 'waiting' : 'idle'}:{isFailed ? 'failed' : 'ok'}:{error?.message ?? '-'}
       </span>
-      <button data-testid={`clear-${userId}`} onClick={() => clearExceptionFor(LoadUser, { statusKey: userId })} />
+      <button data-testid={`clear-${userId}`} onClick={() => clearExceptionFor(LoadUser, { scopeKey: userId })} />
     </div>
   );
 }
@@ -391,8 +391,8 @@ function rowText(container: HTMLElement, userId: string) {
 }
 
 Bdd(feature)
-  .scenario('The status hooks with a statusKey show the status of one user only.')
-  .given('Two mounted rows, for users "a" and "b", using the status hooks with `statusKey`.')
+  .scenario('The status hooks with a scopeKey show the status of one user only.')
+  .given('Two mounted rows, for users "a" and "b", using the status hooks with `scopeKey`.')
   .when('LoadUser for "a" starts, and then fails with a UserException.')
   .then('Row "a" shows waiting, and then failed with the message. Row "b" stays idle and ok.')
   .and('When LoadUser for "a" is dispatched again and succeeds, row "a" is idle and ok again.')
@@ -430,7 +430,7 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('`useClearExceptionFor` with a statusKey clears the failure of one user only.')
+  .scenario('`useClearExceptionFor` with a scopeKey clears the failure of one user only.')
   .given('Two mounted rows, for users "a" and "b", and LoadUser failed for both.')
   .when('The clear button of row "a" is pressed.')
   .then('Row "a" is ok, and row "b" is still failed.')

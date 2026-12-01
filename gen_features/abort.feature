@@ -12,9 +12,9 @@ Feature: Abort
     When The store aborts the supertype.
     Then Both actions are aborted.
 
-  Scenario: The store aborts only the actions with the given statusKey.
-    Given An action type with a statusKey, dispatched with "A" and "B".
-    When The store aborts that action type, with the statusKey of "A".
+  Scenario: The store aborts only the actions with the given scopeKey.
+    Given An action type with a scopeKey, dispatched with "A" and "B".
+    When The store aborts that action type, with the scopeKey of "A".
     Then "A" is aborted, but "B" is not: it finishes, and changes the state.
     And The action type is still waiting for "B", but not for "A".
 

@@ -1,10 +1,10 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with a class that has a static toString');
+const feature = new Feature('Serializer with a class that has a static toString');
 
 Bdd(feature)
   .scenario('A class with a static toString is read back by running its constructor.')
@@ -23,7 +23,7 @@ Bdd(feature)
     const original = new CounterClass();
     original.count = 5;
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [CounterClass]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [CounterClass]);
 
     expect(read).toBeInstanceOf(CounterClass);
     expect(read.secret).toBe(42);
@@ -40,7 +40,7 @@ Bdd(feature)
     const original = new Tricky();
     original.count = 7;
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [Tricky]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [Tricky]);
 
     expect(read).toBeInstanceOf(Tricky);
     expect(read.secret).toBe(42);

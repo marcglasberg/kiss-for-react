@@ -32,7 +32,7 @@ export const Increment = (userId: string, amount = 1) => createAction({
     this.amount = value;
   },
 
-  get statusKey(): string {
+  get scopeKey(): string {
     return this.userId;
   },
 

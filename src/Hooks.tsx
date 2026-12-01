@@ -750,8 +750,8 @@ export function useDispatchSync(): (action: KissAction<any>) => void {
  * if (isWaiting) { ... } // Show a spinner
  * ```
  *
- * Pass `{ statusKey }` to consider only the actions with that `statusKey` (see
- * `KissAction.statusKey`): `useIsWaiting(LoadUser, { statusKey: userId })`.
+ * Pass `{ scopeKey }` to consider only the actions with that `scopeKey` (see
+ * `KissAction.scopeKey`): `useIsWaiting(LoadUser, { scopeKey: userId })`.
  *
  * Pass an array of types to know if an action of ANY of them is being processed:
  *
@@ -761,15 +761,15 @@ export function useDispatchSync(): (action: KissAction<any>) => void {
  *
  * Use this instead of `useIsWaiting(LoadUser) || useIsWaiting(LoadPosts)`, which breaks the rules
  * of hooks: when the first hook returns true, the second one is not called. An empty array
- * returns false. A `statusKey` applies to all the types in the array.
+ * returns false. A `scopeKey` applies to all the types in the array.
  */
 export function useIsWaiting(type: AbstractActionType<KissAction<any>> | readonly AbstractActionType<KissAction<any>>[], options?: StatusOptions): boolean {
   const store = useStoreFromContext<any>();
-  const statusKey = options?.statusKey;
+  const scopeKey = options?.scopeKey;
   // An array written inline is a new array in each render, so this callback is also new in each
   // render. That's fine: `useSyncExternalStore` only subscribes again when `subscribe` changes,
   // and it re-renders only when the returned value changes.
-  const getIsWaiting = useCallback(() => store.isWaiting(type, { statusKey }), [store, type, statusKey]);
+  const getIsWaiting = useCallback(() => store.isWaiting(type, { scopeKey }), [store, type, scopeKey]);
   return useSyncExternalStore(store._subscribeStatus, getIsWaiting, _returnFalse);
 }
 
@@ -874,16 +874,16 @@ export function useConfiguration<C = unknown>(): C {
  * an `AbortDispatchException`, don't count as failures.
  * Note: This method uses the EXACT action type. Subtypes are not considered.
  *
- * Pass `{ statusKey }` to consider only the failures with that `statusKey` (see
- * `KissAction.statusKey`): `useIsFailed(LoadUser, { statusKey: userId })`.
+ * Pass `{ scopeKey }` to consider only the failures with that `scopeKey` (see
+ * `KissAction.scopeKey`): `useIsFailed(LoadUser, { scopeKey: userId })`.
  *
  * Pass an array of types to know if ANY of them failed: `useIsFailed([LoadUser, LoadPosts])`.
- * An empty array returns false. A `statusKey` applies to all the types in the array.
+ * An empty array returns false. A `scopeKey` applies to all the types in the array.
  */
 export function useIsFailed(type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions): boolean {
   const store = useStoreFromContext<any>();
-  const statusKey = options?.statusKey;
-  const getIsFailed = useCallback(() => store.isFailed(type, { statusKey }), [store, type, statusKey]);
+  const scopeKey = options?.scopeKey;
+  const getIsFailed = useCallback(() => store.isFailed(type, { scopeKey }), [store, type, scopeKey]);
   return useSyncExternalStore(store._subscribeStatus, getIsFailed, _returnFalse);
 }
 
@@ -897,19 +897,19 @@ export function useIsFailed(type: ActionType<KissAction<any>> | readonly ActionT
  * returned). It's returned as is: don't change it after throwing it, since React compares it
  * by identity to know if the component must rebuild.
  *
- * Pass `{ statusKey }` to get the exception of the failure with that `statusKey` (see
- * `KissAction.statusKey`): `useExceptionFor(LoadUser, { statusKey: userId })`. Without it,
+ * Pass `{ scopeKey }` to get the exception of the failure with that `scopeKey` (see
+ * `KissAction.scopeKey`): `useExceptionFor(LoadUser, { scopeKey: userId })`. Without it,
  * if actions with different keys failed, you get the `UserException` of the most recent
  * failure.
  *
  * Pass an array of types to get the `UserException` of the first type in the array that has
  * one: `useExceptionFor([LoadUser, LoadPosts])`. Put the most important type first. An empty
- * array returns `null`. A `statusKey` applies to all the types in the array.
+ * array returns `null`. A `scopeKey` applies to all the types in the array.
  */
 export function useExceptionFor(type: ActionType<KissAction<any>> | readonly ActionType<KissAction<any>>[], options?: StatusOptions): UserException | null {
   const store = useStoreFromContext<any>();
-  const statusKey = options?.statusKey;
-  const getExceptionFor = useCallback(() => store.exceptionFor(type, { statusKey }), [store, type, statusKey]);
+  const scopeKey = options?.scopeKey;
+  const getExceptionFor = useCallback(() => store.exceptionFor(type, { scopeKey }), [store, type, scopeKey]);
   return useSyncExternalStore(store._subscribeStatus, getExceptionFor, _returnNull);
 }
 
@@ -928,8 +928,8 @@ export function useExceptionFor(type: ActionType<KissAction<any>> | readonly Act
  * clearExceptionFor(AnotherAction);
  * ```
  *
- * Pass `{ statusKey }` to clear only the failure with that `statusKey` (see
- * `KissAction.statusKey`): `clearExceptionFor(LoadUser, { statusKey: userId })`. Without it,
+ * Pass `{ scopeKey }` to clear only the failure with that `scopeKey` (see
+ * `KissAction.scopeKey`): `clearExceptionFor(LoadUser, { scopeKey: userId })`. Without it,
  * all the failures of the type are cleared, whatever their keys.
  *
  * Pass an array of types to clear all of them: `clearExceptionFor([LoadUser, LoadPosts])`.
@@ -944,8 +944,8 @@ export function useClearExceptionFor(): (type: ActionType<KissAction<any>> | rea
 /**
  * Options for `useSuspense`.
  *
- * - `statusKey`: Only consider the actions whose `statusKey` is equal to this one. Leave it
- *   out (or pass `undefined`) to consider all actions of the type. See `KissAction.statusKey`.
+ * - `scopeKey`: Only consider the actions whose `scopeKey` is equal to this one. Leave it
+ *   out (or pass `undefined`) to consider all actions of the type. See `KissAction.scopeKey`.
  * - `throwErrors`: When `true` (the default), if the action failed, the error is thrown to the
  *   nearest error boundary. Pass `false` to not throw, and use `useIsFailed` or
  *   `useExceptionFor` instead.
@@ -962,7 +962,7 @@ export type SuspenseOptions = StatusOptions & {
  *
  * ```tsx
  * function UserName({ userId }: { userId: string }) {
- *   useSuspense(LoadUser, { statusKey: userId });
+ *   useSuspense(LoadUser, { scopeKey: userId });
  *   const user = useSelect((state: State) => state.users[userId]);
  *   return <p>{user.name}</p>;
  * }
@@ -992,14 +992,14 @@ export type SuspenseOptions = StatusOptions & {
  *   use `useIsFailed` or `useExceptionFor` instead.
  * - Otherwise, the hook returns, and the component renders normally.
  *
- * Pass `{ statusKey }` to consider only the actions with that `statusKey` (see
- * `KissAction.statusKey`): `useSuspense(LoadUser, { statusKey: userId })`. Without it, the
+ * Pass `{ scopeKey }` to consider only the actions with that `scopeKey` (see
+ * `KissAction.scopeKey`): `useSuspense(LoadUser, { scopeKey: userId })`. Without it, the
  * component suspends while any action of the type runs, and throws its most recent failure.
  *
  * Pass an array of types when the component needs the result of several actions:
  * `useSuspense([LoadUser, LoadPosts])`. The component suspends while an action of ANY of the
  * types runs, and renders again when none of them runs. Then, if any of them failed, it throws
- * the error of the first type in the array that failed. A `statusKey` applies to all the types
+ * the error of the first type in the array that failed. A `scopeKey` applies to all the types
  * in the array.
  *
  * On the server and while hydrating, the hook never suspends or throws, like `useIsWaiting`
@@ -1015,9 +1015,9 @@ export function useSuspense(
   options?: SuspenseOptions,
 ): void {
   const store = useStoreFromContext<any>();
-  const statusKey = options?.statusKey;
+  const scopeKey = options?.scopeKey;
   const throwErrors = options?.throwErrors ?? true;
-  const getValue = useCallback(() => store._suspenseValue(type, statusKey, throwErrors), [store, type, statusKey, throwErrors]);
+  const getValue = useCallback(() => store._suspenseValue(type, scopeKey, throwErrors), [store, type, scopeKey, throwErrors]);
   const value = useSyncExternalStore(store._subscribeStatus, getValue, _returnNull);
   if (value === null) return;
   if (value instanceof Promise) throw value;
@@ -1172,7 +1172,7 @@ class StoreDispatchers<St> {
    * <button onClick={() => abort(UploadFile)}>Cancel</button>
    * ```
    *
-   * Pass `{ statusKey }` to abort only the actions with that `statusKey`.
+   * Pass `{ scopeKey }` to abort only the actions with that `scopeKey`.
    *
    * Pass an array of types to abort the actions of all of them: `abort([LoadUser, LoadPosts])`.
    */

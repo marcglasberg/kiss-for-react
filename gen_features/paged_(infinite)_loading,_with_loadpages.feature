@@ -88,7 +88,7 @@ Feature: Paged (infinite) loading, with LoadPages
     Given The first page loaded, and a server that answers when the test says so.
     When "next" is dispatched, and then "next" again, while the first one is still running.
     Then The second dispatch is aborted, and only one page is asked to the server.
-    And While the first "next" runs, `isWaiting` is true for the action, with or without the statusKey.
+    And While the first "next" runs, `isWaiting` is true for the action, with or without the scopeKey.
     And When the server answers, the state has two pages.
 
   Scenario: A "first" dispatched while a "next" is running aborts the "next": its result is ignored, even if it arrives later.
@@ -116,11 +116,11 @@ Feature: Paged (infinite) loading, with LoadPages
     And The next page arrives.
     Then The state has the first page without item 2, followed by the new page.
 
-  Scenario: Loads of different lists (different `pagesKeyParams`) do not affect each other, and the statusKey tells which list is loading.
+  Scenario: Loads of different lists (different `pagesKeyParams`) do not affect each other, and the scopeKey tells which list is loading.
     Given One action class that loads a list per id, with the first page of lists "a" and "b" loaded.
     And A server that answers when the test says so.
     When "next" is dispatched for "a", and then for "b".
-    Then Both run (the second is not aborted), and `isWaiting` with the statusKey is true for "a" and "b", but not for "c".
+    Then Both run (the second is not aborted), and `isWaiting` with the scopeKey is true for "a" and "b", but not for "c".
     And When the server answers the request of "a".
     And Then list "a" has two pages, list "b" still has one, and only "b" is still loading.
 

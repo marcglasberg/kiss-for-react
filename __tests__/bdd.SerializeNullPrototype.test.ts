@@ -1,10 +1,10 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with a null-prototype object');
+const feature = new Feature('Serializer with a null-prototype object');
 
 Bdd(feature)
   .scenario('A null-prototype object is read back with no prototype.')
@@ -17,7 +17,7 @@ Bdd(feature)
   .run(async (_) => {
     const dict = wordCounts({ the: 3, cat: 1 });
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize({ dict }), []).dict;
+    const read = Serializer.deserialize(Serializer.serialize({ dict }), []).dict;
 
     expect(Object.getPrototypeOf(read)).toBeNull();
     expect({ ...read }).toEqual({ the: 3, cat: 1 });
@@ -33,7 +33,7 @@ Bdd(feature)
   .run(async (_) => {
     const dict = wordCounts({ the: 3 });
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(dict), []);
+    const read = Serializer.deserialize(Serializer.serialize(dict), []);
 
     expect(Object.getPrototypeOf(read)).toBeNull();
     expect({ ...read }).toEqual({ the: 3 });
@@ -54,7 +54,7 @@ Bdd(feature)
     dict.nested = wordCounts({ constructor: 1 });
     const original = new Index(dict);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [Index, Point]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [Index, Point]);
 
     expect(read).toBeInstanceOf(Index);
     expect(Object.getPrototypeOf(read.dict)).toBeNull();
@@ -77,7 +77,7 @@ Bdd(feature)
     dict['__proto__'] = { polluted: true };
     dict.a = 1;
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize({ dict }), []).dict;
+    const read = Serializer.deserialize(Serializer.serialize({ dict }), []).dict;
 
     expect(Object.getPrototypeOf(read)).toBeNull();
     expect(Object.keys(read)).toEqual(['__proto__', 'a']);
@@ -93,8 +93,8 @@ Bdd(feature)
   .then('The object read back has the Object prototype.')
   .and('The saved JSON has no type for it.')
   .run(async (_) => {
-    const serialized = ESSerializer.serialize({ dict: { the: 3 } });
-    const read = ESSerializer.deserialize(serialized, []);
+    const serialized = Serializer.serialize({ dict: { the: 3 } });
+    const read = Serializer.deserialize(serialized, []);
 
     expect(Object.getPrototypeOf(read)).toBe(Object.prototype);
     expect(Object.getPrototypeOf(read.dict)).toBe(Object.prototype);

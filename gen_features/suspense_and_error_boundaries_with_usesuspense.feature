@@ -11,13 +11,13 @@ Feature: Suspense and error boundaries with useSuspense
     When A component that calls useSuspense(LoadUser) mounts inside a Suspense boundary, and later the action finishes.
     Then The boundary shows the fallback at first, and then the loaded user.
 
-  Scenario: With a statusKey, only the component whose key is running suspends.
-    Given Two mounted components, for users 1 and 2, each inside its own Suspense boundary, each calling useSuspense with its own statusKey.
+  Scenario: With a scopeKey, only the component whose key is running suspends.
+    Given Two mounted components, for users 1 and 2, each inside its own Suspense boundary, each calling useSuspense with its own scopeKey.
     When A LoadUser action for user 2 starts, waits, and finishes.
     Then Only the boundary of user 2 shows the fallback. The component of user 1 keeps showing its content.
 
-  Scenario: Without a statusKey, the component suspends while any action of the type runs, including subclasses.
-    Given A mounted component that calls useSuspense(BaseLoad) without a statusKey, where BaseLoad is an abstract class.
+  Scenario: Without a scopeKey, the component suspends while any action of the type runs, including subclasses.
+    Given A mounted component that calls useSuspense(BaseLoad) without a scopeKey, where BaseLoad is an abstract class.
     When A SubLoadUser action (a subclass of LoadUser, which extends BaseLoad) starts and finishes.
     Then The component suspends while it runs, and shows the user when it finishes.
 
@@ -53,13 +53,13 @@ Feature: Suspense and error boundaries with useSuspense
     When A LoadUser action for that key fails with a plain Error.
     Then The error boundary shows that error.
 
-  Scenario: A failure of the same type with another statusKey is not thrown.
-    Given A mounted component that calls useSuspense(LoadUser, { statusKey: 1 }), inside an error boundary.
+  Scenario: A failure of the same type with another scopeKey is not thrown.
+    Given A mounted component that calls useSuspense(LoadUser, { scopeKey: 1 }), inside an error boundary.
     When A LoadUser action for user 2 fails.
     Then The component keeps showing its content.
 
   Scenario: With throwErrors false, a failed action is not thrown, and the component can use useIsFailed instead.
-    Given A mounted component that calls useSuspense(LoadUser, { statusKey, throwErrors: false }) and useIsFailed.
+    Given A mounted component that calls useSuspense(LoadUser, { scopeKey, throwErrors: false }) and useIsFailed.
     When A LoadUser action for that key fails.
     Then The component renders, and shows the failure with useIsFailed.
 

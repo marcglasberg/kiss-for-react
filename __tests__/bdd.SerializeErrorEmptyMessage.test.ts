@@ -1,10 +1,10 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with an error with an empty message');
+const feature = new Feature('Serializer with an error with an empty message');
 
 Bdd(feature)
   .scenario('An error with an empty message is read back with an empty message.')
@@ -23,7 +23,7 @@ Bdd(feature)
     const original = create();
     expect(original.message).toBe('');
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize({ e: original }), [ErrorClass]).e;
+    const read = Serializer.deserialize(Serializer.serialize({ e: original }), [ErrorClass]).e;
 
     expect(read).toBeInstanceOf(ErrorClass);
     expect(read.message).toBe('');
@@ -39,7 +39,7 @@ Bdd(feature)
   .run(async (_) => {
     const original = new HttpError('', 404);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [HttpError]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [HttpError]);
 
     expect(read).toBeInstanceOf(HttpError);
     expect(read.message).toBe('');
@@ -55,7 +55,7 @@ Bdd(feature)
   .run(async (_) => {
     const original = new AppError('Oops');
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [AppError]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [AppError]);
 
     expect(read).toBeInstanceOf(AppError);
     expect(read.message).toBe('Oops');

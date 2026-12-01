@@ -1,12 +1,12 @@
 // The Esserializer code was copied and adapted from the original copyrighted work, MIT licensed, by cshao.
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 test('Simple class', () => {
   const myClass = new MyClass(123, 'Lorem ipsum');
-  const serialized = ESSerializer.serialize(myClass);
-  const deserialized = ESSerializer.deserialize(serialized, [MyClass]);
+  const serialized = Serializer.serialize(myClass);
+  const deserialized = Serializer.deserialize(serialized, [MyClass]);
 
   expect(serialized).toBe('{"' +
     'someNumber":123,' +

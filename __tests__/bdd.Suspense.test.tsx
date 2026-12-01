@@ -50,7 +50,7 @@ class LoadUser extends BaseLoad {
     super();
   }
 
-  get statusKey() {
+  get scopeKey() {
     return this.userId;
   }
 
@@ -99,7 +99,7 @@ async function start(store: Store<State>, action: KissAction<State>, finish: Def
  */
 function userName(log: string[], options: { throwErrors?: boolean } = {}) {
   const UserName: React.FC<{ userId: string }> = ({ userId }) => {
-    useSuspense(LoadUser, { statusKey: userId, ...options });
+    useSuspense(LoadUser, { scopeKey: userId, ...options });
     const name = useSelect((state: State) => state.users[userId]);
     log.push(`${userId}:${name ?? 'none'}`);
     return <span>{name ?? 'none'}</span>;
@@ -169,8 +169,8 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('With a statusKey, only the component whose key is running suspends.')
-  .given('Two mounted components, for users 1 and 2, each inside its own Suspense boundary, each calling useSuspense with its own statusKey.')
+  .scenario('With a scopeKey, only the component whose key is running suspends.')
+  .given('Two mounted components, for users 1 and 2, each inside its own Suspense boundary, each calling useSuspense with its own scopeKey.')
   .when('A LoadUser action for user 2 starts, waits, and finishes.')
   .then('Only the boundary of user 2 shows the fallback. The component of user 1 keeps showing its content.')
   .run(async (_) => {
@@ -194,8 +194,8 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Without a statusKey, the component suspends while any action of the type runs, including subclasses.')
-  .given('A mounted component that calls useSuspense(BaseLoad) without a statusKey, where BaseLoad is an abstract class.')
+  .scenario('Without a scopeKey, the component suspends while any action of the type runs, including subclasses.')
+  .given('A mounted component that calls useSuspense(BaseLoad) without a scopeKey, where BaseLoad is an abstract class.')
   .when('A SubLoadUser action (a subclass of LoadUser, which extends BaseLoad) starts and finishes.')
   .then('The component suspends while it runs, and shows the user when it finishes.')
   .run(async (_) => {
@@ -343,7 +343,7 @@ Bdd(feature)
     if (React.version.startsWith('18.'))
       expect(boundaryConsole.messages).toContain('Error: Uncaught [UserException: Load failed.]');
     expect(log).toEqual([]);
-    expect(store.isFailed(LoadUser, { statusKey: '1' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: '1' })).toBe(true);
 
     // The retry: dispatching the action again clears the failure, and resetting the boundary
     // mounts the component again, which suspends until the action finishes.
@@ -351,7 +351,7 @@ Bdd(feature)
     resetKey++;
     const end2 = await start(store, new LoadUser('1', finish2.promise), finish2);
     await m.rerender(provide(store, <App />));
-    expect(store.isFailed(LoadUser, { statusKey: '1' })).toBe(false);
+    expect(store.isFailed(LoadUser, { scopeKey: '1' })).toBe(false);
     expect(shown(m)).toBe('loading');
 
     await end2();
@@ -376,15 +376,15 @@ Bdd(feature)
       await expect(store.dispatchAndWait(new LoadUser('1', Promise.resolve(), new Error('Network down.'))))
         .rejects.toThrow('Network down.');
     });
-    expect(store.isFailed(LoadUser, { statusKey: '1' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: '1' })).toBe(true);
     expect(shown(m)).toBe('error:Network down.');
     if (React.version.startsWith('18.'))
       expect(boundaryConsole.messages).toContain('Error: Uncaught [Error: Network down.]');
   });
 
 Bdd(feature)
-  .scenario('A failure of the same type with another statusKey is not thrown.')
-  .given('A mounted component that calls useSuspense(LoadUser, { statusKey: 1 }), inside an error boundary.')
+  .scenario('A failure of the same type with another scopeKey is not thrown.')
+  .given('A mounted component that calls useSuspense(LoadUser, { scopeKey: 1 }), inside an error boundary.')
   .when('A LoadUser action for user 2 fails.')
   .then('The component keeps showing its content.')
   .run(async (_) => {
@@ -397,20 +397,20 @@ Bdd(feature)
     const finish = new Deferred<void>();
     const end = await start(store, new LoadUser('2', finish.promise, new UserException('Load failed.')), finish);
     await end();
-    expect(store.isFailed(LoadUser, { statusKey: '2' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: '2' })).toBe(true);
     expect(shown(m)).toBe('Ann');
   });
 
 Bdd(feature)
   .scenario('With throwErrors false, a failed action is not thrown, and the component can use useIsFailed instead.')
-  .given('A mounted component that calls useSuspense(LoadUser, { statusKey, throwErrors: false }) and useIsFailed.')
+  .given('A mounted component that calls useSuspense(LoadUser, { scopeKey, throwErrors: false }) and useIsFailed.')
   .when('A LoadUser action for that key fails.')
   .then('The component renders, and shows the failure with useIsFailed.')
   .run(async (_) => {
     const store = createStore(new State({ '1': 'Ann' }));
     const Comp: React.FC = () => {
-      useSuspense(LoadUser, { statusKey: '1', throwErrors: false });
-      const isFailed = useIsFailed(LoadUser, { statusKey: '1' });
+      useSuspense(LoadUser, { scopeKey: '1', throwErrors: false });
+      const isFailed = useIsFailed(LoadUser, { scopeKey: '1' });
       const name = useSelect((state: State) => state.users['1']);
       return <span>{isFailed ? 'failed' : name}</span>;
     };
@@ -435,8 +435,8 @@ Bdd(feature)
     const finish = new Deferred<void>();
     store.dispatch(new LoadUser('1', finish.promise));
     await store.dispatchAndWait(new LoadUser('2', Promise.resolve(), new UserException('Load failed.')));
-    expect(store.isWaiting(LoadUser, { statusKey: '1' })).toBe(true);
-    expect(store.isFailed(LoadUser, { statusKey: '2' })).toBe(true);
+    expect(store.isWaiting(LoadUser, { scopeKey: '1' })).toBe(true);
+    expect(store.isFailed(LoadUser, { scopeKey: '2' })).toBe(true);
 
     const UserName = userName([]);
     const html = renderToString(provide(store,

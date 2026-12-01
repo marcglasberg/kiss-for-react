@@ -20,7 +20,7 @@ Bdd(feature)
     let release!: () => void;
     const gate = new Promise<void>(resolve => release = resolve);
     const Load = (key: string) => { calls++; return createAction({ type: Load,
-      get statusKey(): string { return key; },
+      get scopeKey(): string { return key; },
       async reduce(): Promise<null> { await gate; throw new UserException('failed'); },
     }); };
     const store = new Store<State>({ initialState: { count: 0 }, logger: () => {} });
@@ -28,9 +28,9 @@ Bdd(feature)
     let facade!: ReturnType<typeof useStore>;
     function Status() {
       facade = useStore(); clear = useClearExceptionFor();
-      const waiting = useIsWaiting([Load], { statusKey: 'A' });
-      const failed = useIsFailed(Load, { statusKey: 'A' });
-      const error = useExceptionFor(Load, { statusKey: 'A' });
+      const waiting = useIsWaiting([Load], { scopeKey: 'A' });
+      const failed = useIsFailed(Load, { scopeKey: 'A' });
+      const error = useExceptionFor(Load, { scopeKey: 'A' });
       return React.createElement('p', null, `${waiting}:${failed}:${error?.message ?? ''}`);
     }
     function Content() { useSuspense([Load], { throwErrors: false }); return React.createElement('span', null, 'ready'); }
@@ -49,7 +49,7 @@ Bdd(feature)
     await act(async () => { release(); await pending; });
     expect(renderer.root.findByType('p').children).toEqual(['false:true:failed']);
     expect(renderer.root.findByType('span').children).toEqual(['ready']);
-    await act(async () => { clear([Load], { statusKey: 'A' }); });
+    await act(async () => { clear([Load], { scopeKey: 'A' }); });
     expect(renderer.root.findByType('p').children).toEqual(['false:false:']);
     expect(calls).toBe(1);
     await act(async () => renderer.unmount()); await store.dispose();

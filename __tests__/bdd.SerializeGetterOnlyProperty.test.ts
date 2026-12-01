@@ -1,11 +1,11 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { ClassPersistor, Store } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with getter-only properties');
+const feature = new Feature('Serializer with getter-only properties');
 
 Bdd(feature)
   .scenario('A saved field that is now a getter-only property is ignored when read.')
@@ -21,7 +21,7 @@ Bdd(feature)
     const cartClass = ctx.example.val('Where') === 'class' ? Cart : CartWithOwnGetter;
     const saved = `{"*type":"${cartClass.name}","items":[1,2,3],"total":99}`;
 
-    const read = ESSerializer.deserialize(saved, [cartClass]);
+    const read = Serializer.deserialize(saved, [cartClass]);
 
     expect(read).toBeInstanceOf(cartClass);
     expect(read.items).toEqual([1, 2, 3]);
@@ -39,7 +39,7 @@ Bdd(feature)
   .run(async (_) => {
     const saved = '{"*type":"Order","items":[1,2],"discount":50}';
 
-    const read = ESSerializer.deserialize(saved, [Order]);
+    const read = Serializer.deserialize(saved, [Order]);
 
     expect(read).toBeInstanceOf(Order);
     expect(read.items).toEqual([1, 2]);
@@ -57,7 +57,7 @@ Bdd(feature)
   .run(async (_) => {
     const saved = '{"*type":"Shop","cart":{"*type":"Cart","items":[1,2],"total":99}}';
 
-    const read = ESSerializer.deserialize(saved, [Shop, Cart]);
+    const read = Serializer.deserialize(saved, [Shop, Cart]);
 
     expect(read).toBeInstanceOf(Shop);
     expect(read.cart).toBeInstanceOf(Cart);
@@ -141,7 +141,7 @@ class MemoryStorage {
   }
 
   persistor<St>(classes: any[]): ClassPersistor<St> {
-    ESSerializer.clearRegisteredClasses();
+    Serializer.clearRegisteredClasses();
     return new ClassPersistor<St>(
       async () => this.serialized,
       async (s) => { this.serialized = s; },

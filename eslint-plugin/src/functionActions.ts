@@ -50,7 +50,7 @@ function symbolDeclaration(node: ts.Node, info: TypeInfo): ts.Declaration | unde
 export type CreatorOrigin = 'configured' | 'direct' | null;
 
 /** Follow import/export edges before aliases lose their original package information. */
-function isKissExport(node: ts.Node, info: TypeInfo, exportedName: string): boolean {
+export function isKissExport(node: ts.Node, info: TypeInfo, exportedName: string): boolean {
   const { checker } = info;
   const seen = new Set<ts.Symbol>();
   const fromModule = (module: ts.Expression, imported: string): boolean => {

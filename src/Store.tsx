@@ -25,17 +25,17 @@ import { capTimeoutMillis, describeValue, isPlainObject, MAX_TIMEOUT_MILLIS } fr
 // came due waits for the app to be focused or online again (see `pollOnlyWhenFocused` and
 // `pollOnlyWhenOnline`). In that last case, `cancelWait` stops listening for them, and drops
 // the tick.
-/** One failure kept for `isFailed` and `exceptionFor`: the action's `statusKey` and its error. */
-export type Failure = { statusKey: unknown, error: unknown };
+/** One failure kept for `isFailed` and `exceptionFor`: the action's `scopeKey` and its error. */
+export type Failure = { scopeKey: unknown, error: unknown };
 
 /**
  * One promise given to `useSuspense`, for a component suspended while an action of one of the
- * `types` (or of a subclass) with `statusKey` is in progress. Resolved, and removed, when no
+ * `types` (or of a subclass) with `scopeKey` is in progress. Resolved, and removed, when no
  * such action is in progress anymore. See `Store._suspenseValue`.
  */
 type SuspenseWait = {
   types: readonly AbstractActionType<KissAction<any>>[],
-  statusKey: unknown,
+  scopeKey: unknown,
   promise: Promise<void>,
   resolve: () => void,
 };
@@ -1267,7 +1267,7 @@ export class Store<St> {
   private readonly _nonReentrantActionsRunning: Set<KissAction<St>>;
 
   /**
-   * The promises given to `useSuspense`, one per action type and `statusKey` that a suspended
+   * The promises given to `useSuspense`, one per action type and `scopeKey` that a suspended
    * component waits for. The list is only filled when `useSuspense` is called while the action
    * is in progress, and emptied as the actions finish, so a store whose components never call
    * `useSuspense` keeps it empty, and only checks its size when an action finishes.
@@ -1278,8 +1278,8 @@ export class Store<St> {
    * The failures of the actions that failed recently.
    * When an action fails with any error (that was not swallowed, and is not an
    * `AbortDispatchException`), its error is added here, indexed by the action type, together
-   * with the action's `statusKey`. Only the type, the key and the error are kept, not the action.
-   * A failure is removed when an action of the same type and `statusKey` is dispatched again,
+   * with the action's `scopeKey`. Only the type, the key and the error are kept, not the action.
+   * A failure is removed when an action of the same type and `scopeKey` is dispatched again,
    * by `clearExceptionFor`, or by `clearAllExceptions` (which `clearInternalActionProps` calls).
    *
    * Use `isFailed`, `exceptionFor` and `clearExceptionFor` to know if you should display
@@ -2291,9 +2291,9 @@ export class Store<St> {
   /** @internal */
   _calculateIsWaitingIsFailed(action: KissAction<St>) {
 
-    // Dispatch is starting, so we remove the failure of this action type and `statusKey`.
+    // Dispatch is starting, so we remove the failure of this action type and `scopeKey`.
     // Otherwise, checking it later would show a stale error.
-    this._removeFailure(action.constructor as ActionType<KissAction<St>>, action.statusKey);
+    this._removeFailure(action.constructor as ActionType<KissAction<St>>, action.scopeKey);
 
     // Add the action to the list of actions in progress.
     // Note: We do this BEFORE notifying the UI, so that a single render sees both changes.
@@ -2456,9 +2456,9 @@ export class Store<St> {
 
       action._changeStatus({wrappedError: error});
 
-      // Memorizes the failure (type, `statusKey` and error). It's removed when an action of the
+      // Memorizes the failure (type, `scopeKey` and error). It's removed when an action of the
       // same type and key is dispatched again.
-      this._addFailure(action.constructor as ActionType<KissAction<St>>, action.statusKey, error);
+      this._addFailure(action.constructor as ActionType<KissAction<St>>, action.scopeKey, error);
 
       // Memorizes errors of type `UserException` (in the error queue).
       // These errors are usually shown to the user in a modal dialog, and are not thrown.
@@ -3601,11 +3601,11 @@ export class Store<St> {
    *   waiting to retry stops retrying.
    * - It does nothing if no action of the type is in progress.
    *
-   * Pass `{ statusKey }` to abort only the actions with that `statusKey` (see
-   * `KissAction.statusKey`): `store.abort(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to abort only the actions with that `scopeKey` (see
+   * `KissAction.scopeKey`): `store.abort(LoadUser, { scopeKey: userId })`.
    *
    * Pass an array of types to abort the actions of all of them. For example, when a screen
-   * closes: `onUnmount: (store) => store.abort([LoadUser, LoadPosts])`. A `statusKey` applies to
+   * closes: `onUnmount: (store) => store.abort([LoadUser, LoadPosts])`. A `scopeKey` applies to
    * all the types in the array.
    *
    * To abort a single action instance, use its `abort()` method.
@@ -3615,11 +3615,11 @@ export class Store<St> {
     options?: StatusOptions,
   ): void {
     const types = resolveActionTypes(type);
-    const statusKey = options?.statusKey;
+    const scopeKey = options?.scopeKey;
     const name = Array.isArray(type) ? `[${types.map(t => t.name).join(', ')}]` : types[0].name;
     for (const action of this._actionsInProgress) {
       if (types.some(t => action instanceof t) &&
-        (statusKey === undefined || _isSameNonReentrantKey(action.statusKey, statusKey)))
+        (scopeKey === undefined || _isSameNonReentrantKey(action.scopeKey, scopeKey)))
         action._abort(`The action was aborted by store.abort(${name}).`);
     }
   }
@@ -3640,11 +3640,11 @@ export class Store<St> {
    * if (store.isWaiting(MyAction)) { ... } // Show a spinner
    * ```
    *
-   * Pass `{ statusKey }` to consider only the actions with that `statusKey` (see
-   * `KissAction.statusKey`): `store.isWaiting(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to consider only the actions with that `scopeKey` (see
+   * `KissAction.scopeKey`): `store.isWaiting(LoadUser, { scopeKey: userId })`.
    *
    * Pass an array of types to know if an action of ANY of them is being processed:
-   * `store.isWaiting([LoadUser, LoadPosts])`. An empty array returns false. A `statusKey`
+   * `store.isWaiting([LoadUser, LoadPosts])`. An empty array returns false. A `scopeKey`
    * applies to all the types in the array.
    */
   isWaiting<T extends KissAction<St>>(
@@ -3652,10 +3652,10 @@ export class Store<St> {
     options?: StatusOptions,
   ): boolean {
     const types = resolveActionTypes(type);
-    const statusKey = options?.statusKey;
+    const scopeKey = options?.scopeKey;
     for (const action of this._actionsInProgress) {
       if (types.some(t => action instanceof t) &&
-        (statusKey === undefined || _isSameNonReentrantKey(action.statusKey, statusKey))) {
+        (scopeKey === undefined || _isSameNonReentrantKey(action.scopeKey, scopeKey))) {
         return true;
       }
     }
@@ -3669,11 +3669,11 @@ export class Store<St> {
    * an `AbortDispatchException`, don't count as failures.
    * Note: This method uses the EXACT action type. Subtypes are not considered.
    *
-   * Pass `{ statusKey }` to consider only the failures with that `statusKey` (see
-   * `KissAction.statusKey`): `store.isFailed(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to consider only the failures with that `scopeKey` (see
+   * `KissAction.scopeKey`): `store.isFailed(LoadUser, { scopeKey: userId })`.
    *
    * Pass an array of types to know if ANY of them failed:
-   * `store.isFailed([LoadUser, LoadPosts])`. An empty array returns false. A `statusKey`
+   * `store.isFailed([LoadUser, LoadPosts])`. An empty array returns false. A `scopeKey`
    * applies to all the types in the array.
    */
   isFailed<T extends KissAction<any>>(
@@ -3689,14 +3689,14 @@ export class Store<St> {
    * still true).
    * Note: This method uses the EXACT type in `type`. Subtypes are not considered.
    *
-   * Pass `{ statusKey }` to get the exception of the failure with that `statusKey` (see
-   * `KissAction.statusKey`): `store.exceptionFor(LoadUser, { statusKey: userId })`. Without it,
+   * Pass `{ scopeKey }` to get the exception of the failure with that `scopeKey` (see
+   * `KissAction.scopeKey`): `store.exceptionFor(LoadUser, { scopeKey: userId })`. Without it,
    * if actions with different keys failed, you get the `UserException` of the most recent
    * failure.
    *
    * Pass an array of types to get the `UserException` of the first type in the array that has
    * one: `store.exceptionFor([LoadUser, LoadPosts])`. Put the most important type first. An
-   * empty array returns `null`. A `statusKey` applies to all the types in the array.
+   * empty array returns `null`. A `scopeKey` applies to all the types in the array.
    */
   exceptionFor<T extends KissAction<St>>(
     type: ActionType<T> | readonly ActionType<KissAction<St>>[],
@@ -3711,15 +3711,15 @@ export class Store<St> {
     }
     const failures = this._failedActions.get(resolveActionType(type));
     if (failures === undefined) return null;
-    const statusKey = options?.statusKey;
+    const scopeKey = options?.scopeKey;
 
     // The most recent failure is the last one. Without a key, we return the most recent
     // UserException, skipping the failures with other kinds of errors.
     for (let i = failures.length - 1; i >= 0; i--) {
       const failure = failures[i];
-      if (statusKey !== undefined && !_isSameNonReentrantKey(failure.statusKey, statusKey)) continue;
+      if (scopeKey !== undefined && !_isSameNonReentrantKey(failure.scopeKey, scopeKey)) continue;
       if (failure.error instanceof UserException) return failure.error;
-      if (statusKey !== undefined) return null;
+      if (scopeKey !== undefined) return null;
     }
     return null;
   }
@@ -3737,23 +3737,23 @@ export class Store<St> {
    * store.clearExceptionFor(MyAction);
    * ```
    *
-   * Pass `{ statusKey }` to clear only the failure with that `statusKey` (see
-   * `KissAction.statusKey`): `store.clearExceptionFor(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to clear only the failure with that `scopeKey` (see
+   * `KissAction.scopeKey`): `store.clearExceptionFor(LoadUser, { scopeKey: userId })`.
    * Without it, all the failures of the type are cleared, whatever their keys.
    *
    * Pass an array of types to clear all of them: `store.clearExceptionFor([LoadUser, LoadPosts])`.
-   * The components are updated only once. A `statusKey` applies to all the types in the array.
+   * The components are updated only once. A `scopeKey` applies to all the types in the array.
    */
   clearExceptionFor<T extends KissAction<St>>(
     type: ActionType<T> | readonly ActionType<KissAction<St>>[],
     options?: StatusOptions,
   ): void {
-    const statusKey = options?.statusKey;
+    const scopeKey = options?.scopeKey;
     let removed = false;
     for (const t of resolveActionTypes(type)) {
-      const removedThis = (statusKey === undefined)
+      const removedThis = (scopeKey === undefined)
         ? this._failedActions.delete(t)
-        : this._removeFailure(t, statusKey);
+        : this._removeFailure(t, scopeKey);
       removed = removedThis || removed;
     }
     if (removed) this._statusListeners.notify();
@@ -3765,8 +3765,8 @@ export class Store<St> {
    *
    * You rarely need to call this yourself, since `clearInternalActionProps()` already calls it,
    * and so do `logOut()` and the shutdown of the store (`setShutDown(true)` and `dispose()`).
-   * The failures kept for actions with a `statusKey` (one per key that failed) are also
-   * released here. See `KissAction.statusKey`.
+   * The failures kept for actions with a `scopeKey` (one per key that failed) are also
+   * released here. See `KissAction.scopeKey`.
    */
   clearAllExceptions(): void {
     if (this._failedActions.size === 0) return;
@@ -3776,7 +3776,7 @@ export class Store<St> {
 
   /**
    * Internal: the value `useSuspense` reads as its snapshot, for the given action `type` (or
-   * array of types) and `statusKey` (`undefined` matches any key):
+   * array of types) and `scopeKey` (`undefined` matches any key):
    *
    * - A promise, while an action of the type (or of a subclass), or of any of the types in the
    *   array, with that key is in progress, as `isWaiting` sees it. The same promise object is
@@ -3795,24 +3795,24 @@ export class Store<St> {
    */
   _suspenseValue(
     type: AbstractActionType<KissAction<any>> | readonly AbstractActionType<KissAction<any>>[],
-    statusKey: unknown,
+    scopeKey: unknown,
     throwErrors: boolean = true,
   ): Promise<void> | Failure | null {
     const types = resolveActionTypes(type);
-    if (this.isWaiting(types, { statusKey })) {
+    if (this.isWaiting(types, { scopeKey })) {
       let wait = this._suspenseWaits.find(w =>
-        _isSameTypeArray(w.types, types) && _isSameNonReentrantKey(w.statusKey, statusKey));
+        _isSameTypeArray(w.types, types) && _isSameNonReentrantKey(w.scopeKey, scopeKey));
       if (wait === undefined) {
         let resolve!: () => void;
         const promise = new Promise<void>(r => resolve = r);
-        wait = { types: [...types], statusKey, promise, resolve };
+        wait = { types: [...types], scopeKey, promise, resolve };
         this._suspenseWaits.push(wait);
       }
       return wait.promise;
     }
     if (!throwErrors) return null;
     for (const t of types) {
-      const failure = this._findFailure(t as ActionType<KissAction<any>>, { statusKey });
+      const failure = this._findFailure(t as ActionType<KissAction<any>>, { scopeKey });
       if (failure !== null) return failure;
     }
     return null;
@@ -3826,7 +3826,7 @@ export class Store<St> {
     if (this._suspenseWaits.length === 0) return;
     for (let i = this._suspenseWaits.length - 1; i >= 0; i--) {
       const wait = this._suspenseWaits[i];
-      if (!this.isWaiting(wait.types, { statusKey: wait.statusKey })) {
+      if (!this.isWaiting(wait.types, { scopeKey: wait.scopeKey })) {
         this._suspenseWaits.splice(i, 1);
         wait.resolve();
       }
@@ -3834,30 +3834,30 @@ export class Store<St> {
   }
 
   /**
-   * Returns the failure of the given `type` that matches `options.statusKey`, or the most
+   * Returns the failure of the given `type` that matches `options.scopeKey`, or the most
    * recent failure of the type when there is no key. Returns `null` if there is none.
    */
   private _findFailure(type: ActionType<KissAction<any>>, options?: StatusOptions): Failure | null {
     const failures = this._failedActions.get(type);
     if (failures === undefined) return null;
-    const statusKey = options?.statusKey;
-    if (statusKey === undefined) return failures[failures.length - 1] ?? null;
-    return failures.find(failure => _isSameNonReentrantKey(failure.statusKey, statusKey)) ?? null;
+    const scopeKey = options?.scopeKey;
+    if (scopeKey === undefined) return failures[failures.length - 1] ?? null;
+    return failures.find(failure => _isSameNonReentrantKey(failure.scopeKey, scopeKey)) ?? null;
   }
 
-  /** Records a failure, replacing the previous failure of the same type and `statusKey`, if any. */
-  private _addFailure(type: ActionType<KissAction<St>>, statusKey: unknown, error: unknown): void {
-    this._removeFailure(type, statusKey);
+  /** Records a failure, replacing the previous failure of the same type and `scopeKey`, if any. */
+  private _addFailure(type: ActionType<KissAction<St>>, scopeKey: unknown, error: unknown): void {
+    this._removeFailure(type, scopeKey);
     const failures = this._failedActions.get(type);
-    if (failures === undefined) this._failedActions.set(type, [{ statusKey, error }]);
-    else failures.push({ statusKey, error });
+    if (failures === undefined) this._failedActions.set(type, [{ scopeKey, error }]);
+    else failures.push({ scopeKey, error });
   }
 
-  /** Removes the failure of the given type and `statusKey`. Returns true if there was one. */
-  private _removeFailure(type: ActionType<KissAction<St>>, statusKey: unknown): boolean {
+  /** Removes the failure of the given type and `scopeKey`. Returns true if there was one. */
+  private _removeFailure(type: ActionType<KissAction<St>>, scopeKey: unknown): boolean {
     const failures = this._failedActions.get(type);
     if (failures === undefined) return false;
-    const index = failures.findIndex(failure => _isSameNonReentrantKey(failure.statusKey, statusKey));
+    const index = failures.findIndex(failure => _isSameNonReentrantKey(failure.scopeKey, scopeKey));
     if (index === -1) return false;
     failures.splice(index, 1);
     if (failures.length === 0) this._failedActions.delete(type);

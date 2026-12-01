@@ -1,4 +1,4 @@
-import { ClassOrEnum, ESSerializer } from './Esserializer';
+import { ClassOrEnum, Serializer } from './Esserializer';
 import { getClassKey, isClass, isNativeFunction } from './Esserializer/general';
 import { Persistor } from './Persistor';
 import { StoreException } from './StoreException';
@@ -157,16 +157,16 @@ export class ClassPersistor<St> extends Persistor<St> {
     const serializedString = await this.loadSerialized();
     if (serializedString === null) return null;
 
-    ESSerializer.registerClasses(this.classesToSerialize);
+    Serializer.registerClasses(this.classesToSerialize);
 
-    return ESSerializer.deserialize(serializedString);
+    return Serializer.deserialize(serializedString);
   }
 
   /**
    * Save an initial-state to the persistence.
    */
   async saveInitialState(state: St) {
-    const serializedString = ESSerializer.serialize(state);
+    const serializedString = Serializer.serialize(state);
     await this.saveSerialized(serializedString);
   }
 
@@ -181,7 +181,7 @@ export class ClassPersistor<St> extends Persistor<St> {
    * We assume the state is small, and we save `newState` everytime, ignoring `lastPersistedState`.
    */
   async persistDifference(_lastPersistedState: St | null, newState: St) {
-    const serializedString = ESSerializer.serialize(newState);
+    const serializedString = Serializer.serialize(newState);
     await this.saveSerialized(serializedString);
   }
 }

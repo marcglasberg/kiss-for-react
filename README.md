@@ -21,35 +21,90 @@ npm install kiss-for-react
 
 ## State
 
-The **state** holds all your application's data.
+Your app **state** is a single immutable object.
 
-You can use **plain objects** or **classes**,
-but it must be immutable: always return a new state instead of changing the current one.
+You can use **plain objects** or **classes**, your choice.
+Kiss works well with both:
 
 ```tsx
-// PLAIN OBJECT
-type State = { name: string; age: number };
+// PLAIN OBJECTS
+
+type TodoItem = {
+  readonly text: string;
+  readonly completed: boolean;
+};
+
+type State = {
+  readonly todos: readonly TodoItem[];
+};
 
 // Use it
-const initialState: State = { name: 'Mary', age: 25 };
+const initialState: State = {
+  todos: [
+    { text: 'Buy milk', completed: false },
+    { text: 'Walk the dog', completed: true },
+  ],
+};
 ```
 
-With classes, you can put update logic in methods that return a new state.
-
 ```tsx
-// CLASS
-class State {
-  constructor(public readonly name: string, public readonly age: number) {}
-  copy({ name = this.name, age = this.age }) { return new State(name, age); }
+// CLASSES
 
-  // With classes you can add methods and the state knows how to modify itself
-  changeName(name: string) { return this.copy({ name }); }
-  incrementAge() { return this.copy({ age: this.age + 1 }); }
+class TodoItem {
+  constructor(
+    public readonly text: string,
+    public readonly completed = false,
+  ) {}
+}
+
+class State {
+  constructor(public readonly todos: readonly TodoItem[]) {}
 }
 
 // Use it
-const initialState = new State('Mary', 25);
+const initialState = new State([
+  new TodoItem('Buy milk'),
+  new TodoItem('Walk the dog', true),
+]);
 ```
+
+React developers are generally more familiar with plain objects, and you can definitely
+use them, but **I recommend classes** for two reasons.
+
+* First, the AI agent now creates the code for you, so it doesn't matter anymore which one
+  you are more familiar with.
+
+* Second, classes let the agent put methods in the state itself.
+  Keeping data and methods together helps the AI agent keep the code organized over time.
+
+Methods can return a new state or a useful result:
+
+```tsx
+class TodoItem {
+  constructor( public readonly text: string, public readonly completed = false ) {}
+
+  // Method returns a new state!
+  toggleCompleted() { return new TodoItem(this.text, !this.completed); }
+}
+
+class State {
+  constructor(public readonly todos: readonly TodoItem[]) {}
+
+  // Method returns a new state!
+  addTodo(text: string) { return new State([...this.todos, new TodoItem(text)]); }
+
+  // Method returns a result!
+  completedItems() { return this.todos.filter(todo => todo.completed); }
+}
+```
+
+_Note: Plain objects can also have methods, but
+the [Serializer](https://kissforreact.org/react/miscellaneous/serializer)
+included with Kiss can only restore methods for classes.
+For plain objects, it restores the data, but not the methods.
+The linter can enforce your state style with
+[`prefer-class-state`](eslint-plugin/README.md#prefer-class-state) or
+[`prefer-plain-object-state`](eslint-plugin/README.md#prefer-plain-object-state)._
 
 &nbsp;
 
@@ -84,26 +139,29 @@ The `useSelect` hook selects only the part of the state that your component need
 The component re-renders only when that part changes.
 
 ```tsx
-function MyComponent() { 
-  const name = useSelect((st: State) => st.name);   
-  const age = useSelect((st: State) => st.age);
-     
-  return <div>{name} is {age} years old</div>;    
-};
+function TodoSummary() {
+
+  const total = useSelect((st: State) => st.todos.length);
+  const completed = useSelect((st: State) => st.completedItems().length);
+
+  return <div>{completed} of {total} todos completed</div>;
+}
 ```
 
 The `useObject` hook also causes the component to re-render only when needed:
 
 ```tsx
-function MyComponent() {
- 
+function TodoSummary() {
+
   const state = useObject((st: State) => ({
-    name: st.name,
-    age: st.age,
+    total: st.todos.length,
+    completed: st.completedItems().length,
   }));
-       
-  return <div>{state.name} is {state.age} years old</div>;    
-};
+
+  return (
+    <div>{state.completed} of {state.total} todos completed</div>
+  );
+}
 ```
 
 [Learn more](https://kissforreact.org/react/basics/components-use-the-state)
@@ -112,54 +170,49 @@ function MyComponent() {
 
 ## Actions and reducers
 
-An **action** is a function with its own **reducer**.
-The reducer has access to the current state and returns a new state.
+An **action** is a named function with a **reducer**.
 
-The following is an example when your state is a **plain object**.
-The action is called `IncrementAction`.
+The reducer has access to the current state and returns a new state:
 
 ```tsx
-const IncrementAction = () => createAction({
-  type: IncrementAction,
+// Action is a function
+const AddTodoAction = (text: string) => createAction({
+  type: AddTodoAction,
 
   reduce(): SyncReducer<State> {
 
     // The reducer has access to the current state
-    return { ...this.state, age: this.state.age + 1 }; // It returns a new state
+    return this.state.addTodo(text); // It returns a new state
   },
 });
 ```
 
-And this is an example when you use **classes** to create your state:
+Actions can also be created with **classes**:
 
 ```tsx
-const IncrementAction = () => createAction({
-  type: IncrementAction,
+// Action is a class
+class AddTodoAction extends KissAction<State> {
+  constructor(readonly text: string) { super(); }
 
-  reduce(): SyncReducer<State> {
-
-    // The reducer has access to the current state
-    return this.state.incrementAge(); // It returns a new state
-  },
-});
-```
-
-Note actions themselves can also be created with classes, and it's simpler:
-
-```tsx
-// Example when both actions and state are classes
-
-class IncrementAction extends KissAction<State> {
   reduce() {
 
     // The reducer has access to the current state
-    return this.state.incrementAge(); // It returns a new state
+    return this.state.addTodo(this.text); // It returns a new state
   }
 }
 ```
 
-[Learn more about the functional style](https://kissforreact.org/react/basics/function-actions)<br>
-[Learn more about the class style](https://kissforreact.org/react/basics/actions-and-reducers)
+[Learn more about the functional action style](https://kissforreact.org/react/basics/function-actions)
+<br>
+[Learn more about the class action style](https://kissforreact.org/react/basics/actions-and-reducers)
+
+_Note: Both functions and classes work well for representing actions.
+The linter can enforce your choice with
+[`prefer-class-actions`](eslint-plugin/README.md#prefer-class-actions) or
+[`prefer-function-actions`](eslint-plugin/README.md#prefer-function-actions).
+Choose one style and use it consistently by enabling only one of these rules._
+
+The following examples use classes because their syntax is a bit simpler.
 
 &nbsp;
 
@@ -173,19 +226,19 @@ The new state replaces the current one, and components re-render.
 
 ```tsx
 // Dispatch an action
-dispatch(IncrementAction());
+dispatch(new AddTodoAction('Buy milk'));
 
 // Dispatch multiple actions
-dispatchAll([IncrementAction(), LoadNameAction()]);
+dispatchAll([new AddTodoAction('Buy milk'), new AddTodoAction('Walk the dog')]);
 
 // Dispatch an action and wait for it to finish
-await dispatchAndWait(IncrementAction());
+await dispatchAndWait(new AddTodoAction('Buy milk'));
 
 // Dispatch multiple actions and wait for them to finish
-await dispatchAndWaitAll([IncrementAction(), LoadNameAction()]);
+await dispatchAndWaitAll([new AddTodoAction('Buy milk'), new AddTodoAction('Walk the dog')]);
 
 // Dispatch an action when the state meets a condition
-dispatchWhen(LoadNameAction(), (state) => state.age >= 3);
+dispatchWhen(new AddTodoAction('Buy milk'), (state: State) => state.todos.length === 0);
 ```
 
 [Learn more](https://kissforreact.org/react/basics/dispatching-actions)
@@ -198,12 +251,12 @@ Hooks for dispatching actions include `useDispatch`, `useDispatchAll`, `useDispa
 etc.
 
 ```tsx
-function MyComponent() { 
-  const dispatch = useDispatch();  
+function AddTodoButton() {
+  const dispatch = useDispatch();
 
   return (
-    <Button onClick={() => dispatch(LoadNameAction())}> 
-      Click me! 
+    <Button onClick={() => dispatch(new AddTodoAction('Buy milk'))}>
+      Add todo
     </Button>
   );
 };
@@ -212,12 +265,12 @@ function MyComponent() {
 You can also get the store with `useStore` and dispatch actions directly:
 
 ```tsx
-function MyComponent() { 
-  const store = useStore();  
+function AddTodoButton() {
+  const store = useStore();
 
   return (
-    <Button onClick={() => store.dispatch(LoadNameAction())}> 
-      Click me! 
+    <Button onClick={() => store.dispatch(new AddTodoAction('Buy milk'))}>
+      Add todo
     </Button>
   );
 };
@@ -229,18 +282,18 @@ unmounts, use `useStoreEffect` instead of a `useEffect`:
 ```tsx
 useStoreEffect({
   deps: userId, // List the dependencies
-  
+
   // Loads information needed for this screen
-  onMount: (store) => store.dispatch(LoadUserAction(userId)),
-  
+  onMount: (store) => store.dispatch(new LoadTodosAction(userId)),
+
   // When the userId changes, stop listening to the old user and load the new one
   onDepsChange: (store, oldUserId) => {
-    store.dispatch(StopListening(oldUserId));
-    store.dispatch(LoadUserAction(userId));
+    store.dispatch(new StopListeningToTodosAction(oldUserId));
+    store.dispatch(new LoadTodosAction(userId));
   },
-  
+
   // When the component unmounts, clean up any resources used by this screen
-  onUnmount: (store) => store.dispatch(CleanResources()),
+  onUnmount: (store) => store.dispatch(new CleanTodoResourcesAction()),
 });
 ```
 
@@ -252,9 +305,9 @@ There are also:
 * `onOffline` to run an action when the internet connection is lost.
 
 ```tsx
-useStoreEffect({  
-  onFocus: (store) => store.dispatch(LoadPricesAction()),
-  onOnline: (store) => store.dispatch(LoadPricesAction()),
+useStoreEffect({
+  onFocus: (store) => store.dispatch(new LoadTodosAction(userId)),
+  onOnline: (store) => store.dispatch(new LoadTodosAction(userId)),
 });
 ```
 
@@ -268,37 +321,32 @@ so that you can show an "offline" banner.
 ## Actions can do asynchronous work
 
 Actions can fetch data from the internet or do any other async work.
-These examples load a user from `/api/user`, which returns a `name` field.
-The reducer returns a function that updates the latest state, keeping the current age.
-
-Both action styles can use the same class-based state. For function actions, import a
-`createAction` helper configured with `configureActions<State>()`, and import the
-`SyncReducer` and `AsyncReducer` types from Kiss for synchronous and asynchronous
-reducers.
+This example loads todos from `/api/todos` and converts them into `TodoItem` instances.
+The reducer returns a function that updates the latest state with the loaded todos.
 
 ```tsx
-// Action defined as FUNCTION
-
-export const LoadNameAction = () => createAction({
-  type: LoadNameAction,
-
-  async reduce(): AsyncReducer<State> {
-    const response = await fetch('/api/user');
-    const user: { name: string } = await response.json();
-    return state => state.copy({ name: user.name });
-  },
-});
-```
-
-```tsx
-// Action defined as CLASS
-
-export class LoadNameAction extends KissAction<State> {
+export class LoadTodosAction extends KissAction<State> {
 
   async reduce() {
-    const response = await fetch('/api/user');
-    const user: { name: string } = await response.json();
-    return (state: State) => state.copy({ name: user.name });
+    const response = await fetch('/api/todos');
+    const todos: { text: string; completed: boolean }[] = await response.json();
+    return (state: State) => state.copy({
+      todos: todos.map(todo => new TodoItem(todo.text, todo.completed)),
+    });
+  }
+}
+```
+
+Later, we'll see how to provide services through the store's dependencies
+and access them with `this.deps` in a base `Action` class.
+A service can fetch and convert the data, which simplifies the action to:
+
+```tsx
+export class LoadTodosAction extends Action {
+
+  async reduce() {    
+    const todos = await this.deps.loadTodos(); // todos is TodoItem[]
+    return (state: State) => state.copy({ todos });
   }
 }
 ```
@@ -317,16 +365,16 @@ If you throw a `UserException` (a type provided by Kiss), a dialog or another UI
 opens automatically and shows the error message to the user.
 
 ```tsx
-export const LoadNameAction = () => createAction({
-  type: LoadNameAction,
+export class LoadNameAction extends KissAction<State> {
 
-  async reduce(): AsyncReducer<State> {
+  async reduce() {
     const response = await fetch('/api/user');
-    if (!response.ok) throw new UserException('Failed to load.');
+    if (!response.ok) throw new UserException('Failed to load.'); // Here!
     const user: { name: string } = await response.json();
-    return state => state.copy({ name: user.name });
-  },
-});
+
+    return (state: State) => state.copy({ name: user.name });
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/basics/user-exceptions)
@@ -335,59 +383,99 @@ export const LoadNameAction = () => createAction({
 
 ## Components can react to actions
 
-To show a spinner while an asynchronous action is running, use `useIsWaiting(ActionType)`.
+To show a spinner while an action is running, use `useIsWaiting(ActionType)`.
 
 To show an error message inside the component, use `useIsFailed(ActionType)`.
 
 ```tsx
-function MyComponent() {
+// Component
+function TodoList() {
 
-  const isWaiting = useIsWaiting(LoadNameAction);
-  const isFailed = useIsFailed(LoadNameAction);
-  const state = useAllState<State>();
+  const isWaiting = useIsWaiting(LoadTodosAction);
+  const isFailed = useIsFailed(LoadTodosAction);
+  const todos = useSelect((st: State) => st.todos);
 
-  if (isWaiting) return <CircularProgress />
-  if (isFailed) return <p>Loading failed...</p>;
-  return <p>{state.name}</p>;
+  if (isWaiting) return <CircularProgress />;
+  if (isFailed) return <p>Loading todos failed...</p>;
+  return (
+    <ul>
+      {todos.map((todo, index) => <li key={index}>{todo.text}</li>)}
+    </ul>
+  );
 }
 ```
 
-These hooks work per action type: `useIsWaiting(LoadUserAction)` is true while **any**
-`LoadUserAction` runs. In a list where each row loads its own user,
-give the action a `statusKey`, and pass the same key to the hooks,
-so that each row sees only its own user:
+The hook `useIsWaiting(LoadTodosAction)` above is true while **any**
+`LoadTodosAction` runs.
+
+Let's add an action that saves one todo item. Each todo row uses `useIsWaiting` to show a
+spinner only while that item is being saved. The action and the hooks use the same
+`TodoItem` instance as their `scopeKey`.
 
 ```tsx
 // Action
-export const LoadUserAction = (userId: string) => createAction({
-  type: LoadUserAction,
-  get statusKey(): string { return userId; }, // Here!
-  async reduce(): ...
-});
+export class SaveItemAction extends Action {
+  constructor(readonly todoItem: TodoItem) { super(); }
+
+  // Here we set the scope key!
+  get scopeKey(): string { return this.todoItem; } 
+
+  async reduce(): Promise<null> {
+    const response = await this.deps.saveItem(this.todoItem);
+    if (!response.ok) throw new UserException('Failed to save todo.');
+    return null;
+  }
+}
 
 // Component
-function UserRow({ userId }: { userId: string }) {
-  const isWaiting = useIsWaiting(LoadUserAction, { statusKey: userId });
-  const isFailed = useIsFailed(LoadUserAction, { statusKey: userId });
-  ...
+function TodoList() {
+
+  const isLoading = useIsWaiting(LoadTodosAction);
+  const loadFailed = useIsFailed(LoadTodosAction);
+  const todos = useSelect((st: State) => st.todos);
+
+  if (isLoading) return <CircularProgress />;
+  if (loadFailed) return <p>Loading todos failed...</p>;
+
+  return (
+    <ul>
+      {todos.map(todoItem => (
+        <ItemRow key={todoItem.text} todoItem={todoItem} />
+      ))}
+    </ul>
+  );
+}
+
+// Component
+function ItemRow({ todoItem }: { todoItem: TodoItem }) {
+
+  // Here we check the scope key!
+  const isSaving = useIsWaiting(SaveItemAction, { scopeKey: todoItem });
+  const saveFailed = useIsFailed(SaveItemAction, { scopeKey: todoItem });
+  const error = useExceptionFor(SaveItemAction, { scopeKey: todoItem });
+
+  const dispatch = useDispatch();
+
+  return (
+    <li>
+      {todoItem.text}
+      {isSaving && <CircularProgress />}
+      {error && <p>{error.message}</p>}
+      {saveFailed && (
+        <button onClick={() => dispatch(new SaveItemAction(todoItem))} disabled={isSaving}>
+          Retry save
+        </button>
+      )}
+    </li>
+  );
 }
 ```
 
-You can also pass an array to check several action types at once. For example, to show a
-spinner while either `LoadUserAction` or `LoadPosts` is running, or an error message if
-either
-has failed:
+Above, we use `useExceptionFor` to get the `UserException` thrown by the save action.
+We then show its error message on the screen.
 
-```tsx
-// In the component
-const isLoading = useIsWaiting([LoadUserAction, LoadPostsAction]);
-const isFailed = useIsFailed([LoadUserAction, LoadPostsAction]);
-const error = useExceptionFor([LoadUserAction, LoadPostsAction]);
-```
-
-Note the `useExceptionFor` above returns the `UserException` thrown by `LoadUserAction` or
-by `LoadPostsAction`. If no error happened, it returns `null`. You can then show this
-error message in the screen.
+_Note: You could check several action types at once with an array, like
+`useIsWaiting([LoadTodosAction, SaveItemAction])`._
 
 [Learn more](https://kissforreact.org/react/basics/wait-fail-succeed)
 
@@ -398,17 +486,21 @@ use `useSuspense` instead. It suspends the component while the action runs, and 
 error to the nearest error boundary if the action failed:
 
 ```tsx
-function UserName({ userId }: { userId: string }) {
-  useSuspense(LoadUserAction, { statusKey: userId });
-  const user = useSelect((state: State) => state.users[userId]);
-  return <p>{user.name}</p>;
+function TodoListContent() {
+  useSuspense(LoadTodosAction);
+  const todos = useSelect((st: State) => st.todos);
+  return (
+    <ul>
+      {todos.map((todo, index) => <li key={index}>{todo.text}</li>)}
+    </ul>
+  );
 }
 
-function UserCard({ userId }: { userId: string }) {
+function TodoList() {
   return (
     <ErrorBoundary fallback={<p>Loading failed.</p>}>
       <Suspense fallback={<Spinner />}>
-        <UserName userId={userId} />
+        <TodoListContent />
       </Suspense>
     </ErrorBoundary>
   );
@@ -416,14 +508,15 @@ function UserCard({ userId }: { userId: string }) {
 ```
 
 When the component needs the result of several actions, pass an array:
-`useSuspense([LoadUserAction, LoadPostsAction])` suspends while an action of any of the
+`useSuspense([LoadTodosAction, SaveItemAction])` suspends while an action of any of
+the
 types runs.
 
 [Learn more](https://kissforreact.org/react/basics/wait-fail-succeed#suspense-and-error-boundaries)
 
 &nbsp;
 
-## Actions can send events to the UI
+## Actions can send one-time events to the UI
 
 Sometimes an action needs the UI to do something **once**, without changing the state.
 For example:
@@ -440,46 +533,44 @@ and then UI components can react to these events with `useEvent`:
 
 ```tsx
 class State {
-  constructor(
-    readonly messages: readonly Message[],
-    readonly scrollToTopEvt: Evt,          // A boolean event.
-    readonly changeTextEvt: Evt<string>,   // An event with a value.
+  constructor(    
+    readonly scrollToTopEvt: Evt,          // A boolean event
+    readonly changeTextEvt: Evt<string>,   // An event with a value
+    readonly ...                       
   ) {}
 
-  copy({ messages = this.messages, scrollToTopEvt = this.scrollToTopEvt,
-    changeTextEvt = this.changeTextEvt }) {
-    return new State(messages, scrollToTopEvt, changeTextEvt);
-  }
+  copy({ ... }) { return new State(...); }
 
-  static initialState = new State([], Evt.spent(), Evt.spent<string>());
+  // Create the events as "spent"
+  static initialState = new State(Evt.spent(), Evt.spent<string>(), ...);
 }
 
 // Dispatch this action to scroll the list to the top
-export const ScrollToTopAction = () => createAction({
-  type: ScrollToTopAction,
-  reduce(): SyncReducer<State> { return this.state.copy({ scrollToTopEvt: new Evt() }); },
-});
+export class ScrollToTopAction extends Action {
+  reduce() { return this.state.copy({ scrollToTopEvt: new Evt() }); }
+}
 
 // Dispatch this action to change the text in an input
-export const ChangeTextAction = () => createAction({
-  type: ChangeTextAction,
-  async reduce(): AsyncReducer<State> {
-    const text = await api.fetchText();
+export class ChangeTextAction extends Action {
+  async reduce() {
+    const text = await this.deps.fetchText();
     return (state: State) => state.copy({ changeTextEvt: new Evt(text) });
-  },
-});
+  }
+}
 
 function Feed() {
   const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);  
 
-  // The callbacks below run only once per event, with their values.
+  // Handle the event that scrolls the list, once per event
+  useEvent((state: State) => state.scrollToTopEvt, 
+    () => listRef.current?.scrollTo({ top: 0 })
+  );
 
-  // Handle the event that scrolls the list
-  useEvent((state: State) => state.scrollToTopEvt, () => listRef.current?.scrollTo({ top: 0 }));
-
-  // Handle the event that changes the input text
-  useEvent((state: State) => state.changeTextEvt, (text) => { inputRef.current!.value = text; });
+  // Handle the event that changes the input text, once per event
+  useEvent((state: State) => state.changeTextEvt, 
+    (text) => { inputRef.current!.value = text; }
+  );
   ...
 }
 ```
@@ -493,64 +584,59 @@ function Feed() {
 You can use `dispatchAndWait` to dispatch an action and wait for it to finish.
 
 ```tsx
-export const LoadNameAndIncrementAction = () => createAction({
-  type: LoadNameAndIncrementAction,
+class BuyAction extends KissAction<State> {
 
-  async reduce(): AsyncReducer<State> {
+  async reduce() {
 
     // Dispatch and wait for the action to finish
-    await this.dispatchAndWait(LoadNameAction());
+    await this.dispatchAndWait(new BuyAction('IBM'));    
 
-    // Only then increment the age
-    return (state: State) => state.copy({ age: state.age + 1 });
-  },
-});
+    return (state: State) => state.copy({ msg: `Cash is ${state.cash}` });
+  }
+}
 ```
 
 You can also dispatch actions in **parallel** and wait for them to finish:
 
 ```tsx
-export const BuyAndSellAction = () => createAction({
-  type: BuyAndSellAction,
+export class BuyAndSellAction extends KissAction<State> {
 
-  async reduce(): AsyncReducer<State> {
+  async reduce() {
 
     // Dispatch and wait for both actions to finish
     await this.dispatchAndWaitAll([
-      BuyAction('IBM'),
-      SellAction('TSLA')
+      new BuyAction('IBM'),
+      new SellAction('TSLA')
     ]);
 
-    return (state: State) => state.copy({
-      message: `New cash balance is ${state.cash}`
-    });
-  },
-});
+    return (state: State) => state.copy({ msg: `Cash is ${state.cash}` });
+  }
+}
 ```
 
 You can also use `waitCondition` to wait until the `state` meets a condition:
 
 ```tsx
-export const SellForPriceAction = (stock: string, price: number) => createAction({
-  type: SellForPriceAction,
+export class SellForPriceAction extends KissAction<State> {
+  constructor(readonly stock: string, readonly price: number) { super(); }
 
-  async reduce(): AsyncReducer<State> {
+  async reduce() {
 
     // Wait until the stock price is higher than the limit price
     await this.waitCondition(
-      (state) => state.stocks.getPrice(stock) >= price,
-      { timeoutMillis: 0 }, // No timeout.
+      (state) => state.stocks.getPrice(this.stock) >= this.price,
+      { timeoutMillis: 0 } // No timeout.
     );
 
     // Only then post the sell order to the backend
-    let amount = await postSellOrder(stock);
+    let amount = await postSellOrder(this.stock);
 
     return (state: State) =>
       state.copy({
-        stocks: state.stocks.setAmount(stock, amount),
+        stocks: state.stocks.setAmount(this.stock, amount),
       });
-  },
-});
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/basics/dispatching-actions#actions-can-dispatch-other-actions)
@@ -565,12 +651,11 @@ To prevent an action from running again while it is already running,
 add the `nonReentrant` property to your action definition and set it to `true`.
 
 ```tsx
-export const LoadNameAction = () => createAction({
-  type: LoadNameAction,
-  nonReentrant: true,  // Here!
+export class LoadNameAction extends KissAction<State> {
+  nonReentrant = true;  // Here!
 
-  async reduce(): AsyncReducer<State> { ... },
-});
+  async reduce() { ... }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#nonreentrant)
@@ -581,29 +666,27 @@ To retry an action a few times with exponential backoff if it fails,
 add the `retry` property to your action definition.
 
 ```tsx
-export const LoadNameAction = () => createAction({
-  type: LoadNameAction,
-  retry: {on: true},  // Here!
+export class LoadNameAction extends KissAction<State> {
+  retry = {on: true};  // Here!
 
-  async reduce(): AsyncReducer<State> { ... },
-});
+  async reduce() { ... }
+}
 ```
 
 Or you can specify the retry policy:
 
 ```tsx
-export const LoadNameAction = () => createAction({
-  type: LoadNameAction,
+export class LoadNameAction extends KissAction<State> {
 
-  retry: {
+  retry = {
     initialDelay: 350, // Delay in milliseconds before the first retry
     maxRetries: 3,     // Number of retries before stopping
     multiplier: 2,     // Factor used to increase the delay after each retry
     maxDelay: 5000,    // Maximum delay between retries, in milliseconds
-  },
+  };
 
-  async reduce(): AsyncReducer<State> { ... },
-});
+  async reduce() { ... }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#retry)
@@ -615,12 +698,11 @@ property. If there is no internet connection, the action stops. You can also sho
 with the title "There is no Internet", and the message "Please, verify your connection".
 
 ```tsx
-export const LoadPricesAction = () => createAction({
-  type: LoadPricesAction,
-  checkInternet: { dialog: true },  // Here!
+export class LoadPricesAction extends KissAction<State> {
+  checkInternet = { dialog: true };  // Here!
 
-  async reduce(): AsyncReducer<State> { ... },
-});
+  async reduce() { ... }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/internet-features#checkinternet)
@@ -632,12 +714,11 @@ property. If there is no internet, the action waits, and retries until there is.
 It also retries if there is internet but the action fails.
 
 ```tsx
-export const LoadPricesAction = () => createAction({
-  type: LoadPricesAction,
-  unlimitedRetryCheckInternet: true, // Here!
+export class LoadPricesAction extends KissAction<State> {
+  unlimitedRetryCheckInternet = true; // Here!
 
-  async reduce(): AsyncReducer<State> { ... },
-});
+  async reduce() { ... }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/internet-features#unlimitedretrycheckinternet)
@@ -651,15 +732,15 @@ that not every keystroke triggers a server request. Instead, the action waits un
 user stops typing for a short time before running.
 
 ```tsx
-export const SearchTextAction = (searchTerm: string) => createAction({
-  type: SearchTextAction,
-  debounce: 300, // Milliseconds
+export class SearchTextAction extends KissAction<State> {
+  constructor(readonly searchTerm: string) { super(); }
+  debounce = 300; // Milliseconds
 
-  async reduce(): AsyncReducer<State>  {
-    let result = await loadJson('https://example.com/?q=', searchTerm);
+  async reduce()  {
+    let result = await loadJson('https://example.com/?q=', this.searchTerm);
     return (state: State) => state.copy({searchResult: result});
-  },
-});
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#debounce)
@@ -674,16 +755,16 @@ to your action definition.
 You can optionally pass the action's `abortSignal` to `fetch` to cancel requests:
 
 ```tsx
-export const LoadTabAction = (tab: string) => createAction({
-  type: LoadTabAction,
-  ignoreOld: true, // Here!
+export class LoadTabAction extends KissAction<State> {
+  constructor(readonly tab: string) { super(); }
+  ignoreOld = true; // Here!
 
-  async reduce(): AsyncReducer<State> {
-    let response = await fetch(`/api/items?tab=${tab}`, {signal: this.abortSignal});
+  async reduce() {
+    let response = await fetch(`/api/items?tab=${this.tab}`, {signal: this.abortSignal});
     let items = await response.json();
     return (state: State) => state.copy({items});
-  },
-});
+  }
+}
 ```
 
 You can also check `this.isAborted` inside the reducer to know if the action was aborted.
@@ -698,7 +779,7 @@ request unmounts.
 
 ```tsx
 useStoreEffect({
-  onMount: (store) => store.dispatch(LoadUserAction(userId)),
+  onMount: (store) => store.dispatch(new LoadUserAction(userId)),
   onUnmount: (store) => store.abort(LoadUserAction),
 });
 ```
@@ -717,15 +798,14 @@ it again during that period, the new dispatch is aborted. After the period ends,
 dispatch runs, and starts a new period.
 
 ```tsx
-export const LoadPricesAction = () => createAction({
-  type: LoadPricesAction,
-  throttle: 5000,  // Milliseconds
+export class LoadPricesAction extends KissAction<State> {
+  throttle = 5000;  // Milliseconds
 
-  async reduce(): AsyncReducer<State>  {
+  async reduce()  {
     let result = await loadJson('https://example.com/prices');
     return (state: State) => state.copy({prices: result});
-  },
-});
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#throttle)
@@ -738,15 +818,14 @@ and dispatching it again during that period is aborted. After the period ends,
 the data is stale, and the next dispatch runs and starts a new period.
 
 ```tsx
-export const LoadPricesAction = () => createAction({
-  type: LoadPricesAction,
-  fresh: 5000,  // Milliseconds
+export class LoadPricesAction extends KissAction<State> {
+  fresh = 5000;  // Milliseconds
 
-  async reduce(): AsyncReducer<State>  {
+  async reduce()  {
     let result = await loadJson('https://example.com/prices');
     return (state: State) => state.copy({prices: result});
-  },
-});
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#fresh)
@@ -759,15 +838,15 @@ action
 waits until all the actions dispatched before it have finished.
 
 ```tsx
-export const SaveItemAction = (item: Item) => createAction({
-  type: SaveItemAction,
-  sequential: true,  // Here!
+export class SaveItemAction extends KissAction<State> {
+  constructor(readonly item: Item) { super(); }
+  sequential = true;  // Here!
 
   async reduce(): Promise<null> {
-    await saveItem(item);
+    await saveItem(this.item);
     return null;
-  },
-});
+  }
+}
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#sequential)
@@ -775,7 +854,7 @@ export const SaveItemAction = (item: Item) => createAction({
 ### Polling
 
 To periodically dispatch an action at a fixed interval, add a `poll` property to your
-action definition (usually from a factory parameter), and provide `createPollingAction()`
+action class (usually from a constructor parameter), and provide `createPollingAction()`
 to return the action each tick dispatches.
 
 Dispatch it with `Poll.start` to run it right away and start polling, and with `Poll.stop`
@@ -783,22 +862,21 @@ to stop polling. Use `Poll.once` (the default) to run it once, without affecting
 polling.
 
 ```tsx
-export const LoadPricesAction = (poll = Poll.once) => createAction({
-  type: LoadPricesAction,
+export class LoadPricesAction extends KissAction<State> {
+  constructor(readonly poll = Poll.once) { super(); }
 
-  poll,
-  pollInterval: 5000,  // Milliseconds
-  createPollingAction() { return LoadPricesAction(); },
+  pollInterval = 5000;  // Milliseconds
+  createPollingAction() { return new LoadPricesAction(); }
 
-  async reduce(): AsyncReducer<State> {
+  async reduce() {
     let result = await loadJson('https://example.com/prices');
     return (state: State) => state.copy({prices: result});
-  },
-});
+  }
+}
 
 // Later
-dispatch(LoadPricesAction(Poll.start)); // Start polling.
-dispatch(LoadPricesAction(Poll.stop)); // Stop polling.
+dispatch(new LoadPricesAction(Poll.start)); // Start polling.
+dispatch(new LoadPricesAction(Poll.stop)); // Stop polling.
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/control-features#polling)
@@ -855,25 +933,23 @@ Keep them in the store **props**, with `setProp`, and close them with `disposePr
 
 ```tsx
 // Start
-export const StartClockAction = () => createAction({
-  type: StartClockAction,
+export class StartClockAction extends KissAction<State> {
 
-reduce(): null {
-    const interval = setInterval(() => this.dispatch(Tick()), 1000);
+  reduce(): null {
+    const interval = setInterval(() => this.dispatch(new Tick()), 1000);
     this.setProp('clock', interval, { dispose: clearInterval });
     return null;
-  },
-});
+  }
+}
 
 // Stop
-export const StopClockAction = () => createAction({
-  type: StopClockAction,
+export class StopClockAction extends KissAction<State> {
 
   reduce(): null {
     this.disposeProp('clock');
     return null;
-  },
-});
+  }
+}
 ```
 
 To end the store, when the app finishes, the user logs out, or at the end of each test,
@@ -887,28 +963,39 @@ It returns a promise that waits for the async disposals.
 
 ## Environment, dependencies and configuration
 
-Inject the services the actions use (API clients, repositories, analytics...) into the
-store, instead of importing them from modules. Each test then creates its own store with
-its own dependencies (fakes, for example), with nothing global to set up or reset, and two
-stores can live side by side (tests running concurrently, or one store per request in
-server-side rendering).
+Pass the services your actions use (API clients, repositories, analytics, etc.) to the
+store as **dependencies**. A `createDependencies` factory selects the services for each
+environment, such as real services in production and fakes in tests.
 
 ```tsx
+enum Environment { production, staging, testing }
+
+function createDependencies(store: Store<State>) {
+  const env = store.environment as Environment;
+
+  if (env === Environment.production) return new DependenciesProduction();
+  if (env === Environment.staging) return new DependenciesStaging();
+  if (env === Environment.testing) return new FakeDependencies();
+  throw new Error('Unsupported environment.');
+}
+
 const store = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
-  configuration: (store) => new Config(),
-  dependencies: (store) => new Dependencies(store.environment as Environment),
+  environment: Environment.production, // Production  
+  dependencies: createDependencies,
 });
 ```
 
-In tests:
+The factory creates new dependencies for each store, so each test can use its own fakes
+without shared services to set up or reset. Separate stores can run at the same time, for
+example, in concurrent tests or for separate requests during server-side rendering.
 
 ```tsx
+// In tests
 const store = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.testing,
-  dependencies: () => new FakeDependencies(),
+  environment: Environment.testing, // Here!  
+  dependencies: createDependencies,
 });
 ```
 
@@ -929,7 +1016,7 @@ const store = createStore<State>({
 
 // Wait for the saved state to load, then start the app.
 await store.ready();
-store.dispatch(InitAppAction());
+store.dispatch(new InitAppAction());
 ```
 
 [Learn more](https://kissforreact.org/react/miscellaneous/persistor)
@@ -973,11 +1060,11 @@ test('Selecting an item', async () => {
   });
 
   // Should select item 2
-  await store.dispatchAndWait(SelectItemAction(2));
+  await store.dispatchAndWait(new SelectItemAction(2));
   expect(store.state.selectedItem).toBe(2);
 
   // Fail to select item 42
-  let status = await store.dispatchAndWait(SelectItemAction(42));
+  let status = await store.dispatchAndWait(new SelectItemAction(42));
   expect(status.originalError).toBeInstanceOf(UserException);
 });
 ```
@@ -1030,7 +1117,7 @@ errorObserver: ({ error, action }) => {
 
 ## Advanced action configuration
 
-Shared state logic can live in state methods. Function actions can call these methods
+Shared state logic can live in state methods. Class actions can call these methods
 and coordinate asynchronous work.
 
 ```tsx
@@ -1047,16 +1134,16 @@ class State {
   }
 }
 
-export const SelectItemAction = (id: number) => createAction({
-  type: SelectItemAction,
+export class SelectItemAction extends KissAction<State> {
+  constructor(readonly id: number) { super(); }
 
-  reduce(): SyncReducer<State> {
-    return this.state.selectItem(id);
-  },
-});
+  reduce() {
+    return this.state.selectItem(this.id);
+  }
+}
 ```
 
-[Learn more](https://kissforreact.org/react/basics/function-actions)
+[Learn more](https://kissforreact.org/react/basics/actions-and-reducers)
 
 &nbsp;
 

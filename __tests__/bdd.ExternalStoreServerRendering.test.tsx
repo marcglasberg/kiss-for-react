@@ -16,7 +16,7 @@ import {
   useStoreEffect,
   UserException,
 } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 import { ControlledPersistor } from './fixtures/ControlledPersistor';
 import { Deferred } from './fixtures/deferred';
 
@@ -194,8 +194,8 @@ Bdd(feature)
     const html = renderToString(<StoreProvider store={serverStore}><Tags /></StoreProvider>);
     expect(html).toBe('<span>#alpha,#beta</span>');
 
-    const transferred = ESSerializer.serialize(serverStore.state);
-    const restored: State = ESSerializer.deserialize(transferred, [State, Tag]);
+    const transferred = Serializer.serialize(serverStore.state);
+    const restored: State = Serializer.deserialize(transferred, [State, Tag]);
     expect(restored).toBeInstanceOf(State);
     expect(restored.tags.get('b')).toBeInstanceOf(Tag);
     expect(restored.tagLabels()).toBe('#alpha,#beta');

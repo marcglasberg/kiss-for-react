@@ -1,7 +1,7 @@
 // The Esserializer code was copied and adapted from the original copyrighted work, MIT licensed, by cshao.
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
-/** Options for `ESSerializer.deserialize`. They apply only to the top-level object. */
+/** Options for `Serializer.deserialize`. They apply only to the top-level object. */
 interface DeserializeOptions {
   /**
    * Saved fields to pass, in this order, as the parameters of the class constructor.

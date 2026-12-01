@@ -8,7 +8,7 @@ import ClassB from './fixture/ClassB';
 import ClassC from './fixture/ClassC';
 import MyObject from './fixture/MyObject';
 import Person from './fixture/Person';
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 describe('Test serialize', () => {
   test('can serialize all fields of object', () => {
@@ -22,15 +22,15 @@ describe('Test serialize', () => {
       son: classAInstance
     };
     const serializedTextExpected = '{"name":"Tiger","age":42,"sad":null,"live":true,"son":{"_size":0,"_name":"SmallTiger","age":28,"*type":"ClassA"}}';
-    expect(ESSerializer.serialize(objectToBeSerialized)).toStrictEqual(serializedTextExpected);
+    expect(Serializer.serialize(objectToBeSerialized)).toStrictEqual(serializedTextExpected);
   });
 
   test('can serialize function style class definition', () => {
-    expect(ESSerializer.serialize(new Person(38))).toStrictEqual('{"age":38,"*type":"Person"}');
+    expect(Serializer.serialize(new Person(38))).toStrictEqual('{"age":38,"*type":"Person"}');
   });
 
   test('can serialize prototype function style class definition', () => {
-    expect(ESSerializer.serialize(new MyObject())).toStrictEqual('{"property1":"First","property2":"Second","*type":"MyObject"}');
+    expect(Serializer.serialize(new MyObject())).toStrictEqual('{"property1":"First","property2":"Second","*type":"MyObject"}');
   });
 
   test('can ignore properties during serialization', () => {
@@ -41,7 +41,7 @@ describe('Test serialize', () => {
       live: true
     };
     const serializedTextExpected = '{"age":42,"sad":null,"live":true}';
-    expect(ESSerializer.serialize(objectToBeSerialized, {
+    expect(Serializer.serialize(objectToBeSerialized, {
       ignoreProperties: ['name']
     })).toStrictEqual(serializedTextExpected);
   });
@@ -55,7 +55,7 @@ describe('Test serialize', () => {
       live: true
     };
     const serializedTextExpected = '{"name":"Tiger","age":51,"yearsLater":9,"sad":null,"live":true}';
-    expect(ESSerializer.serialize(objectToBeSerialized, {
+    expect(Serializer.serialize(objectToBeSerialized, {
       interceptProperties: {
         age: function (value: any) {
           return value + this.yearsLater; // The "this" here points to  objectToBeSerialized, "this" is not working in arrow function
@@ -68,57 +68,57 @@ describe('Test serialize', () => {
 describe('Test deserialize', () => {
   test('can deserialize array', () => {
     const serializedText = '[{"age":88,"*type":"Person"},{"property1":"First","property2":"Second","*type":"MyObject"}]';
-    expect(Array.isArray(ESSerializer.deserialize(serializedText, [Person, MyObject]))).toBe(true);
+    expect(Array.isArray(Serializer.deserialize(serializedText, [Person, MyObject]))).toBe(true);
   });
 
   test('can deserialize complex text', () => {
     const serializedText = '{"_hobby":"football","*type":"ClassB","toy":{"_height":29,"*type":"ClassC"},"friends":[{"_name":"Old man","age":88,"*type":"ClassA"},{"_height":54,"*type":"ClassC"},"To be or not to be"]}';
-    expect(ESSerializer.deserialize(serializedText, [SuperClassA, ClassA, ClassB, ClassC]).toy.height).toBe(29);
+    expect(Serializer.deserialize(serializedText, [SuperClassA, ClassA, ClassB, ClassC]).toy.height).toBe(29);
   });
 
   test('can throw meaningful exception if class is missing', () => {
     const serializedText = '{"_hobby":"football","*type":"ClassB","toy":{"_height":29,"*type":"ClassC"},"friends":[{"_name":"Old man","age":88,"*type":"ClassA"},{"_height":54,"*type":"ClassC"},"To be or not to be"]}';
     expect(() => {
-      ESSerializer.deserialize(serializedText, [SuperClassA, ClassA, ClassB]);
+      Serializer.deserialize(serializedText, [SuperClassA, ClassA, ClassB]);
     }).toThrow('Class "ClassC" not found during deserialization. ' +
-      'You must register it with: "ESSerializer.registerClass(ClassC);"');
+      'You must register it with: "Serializer.registerClass(ClassC);"');
   });
 
   test('can deserialize for function style class definition', () => {
     const serializedText = '{"age":77,"*type":"Person"}';
-    expect(ESSerializer.deserialize(serializedText, [Person]).isOld()).toBe(true);
+    expect(Serializer.deserialize(serializedText, [Person]).isOld()).toBe(true);
   });
 
   test('can deserialize for prototype function style class definition', () => {
     const serializedText = '{"property1":"One","property2":"Two","*type":"MyObject"}';
-    expect(ESSerializer.deserialize(serializedText, [MyObject]).isInitialized()).toBe(true);
+    expect(Serializer.deserialize(serializedText, [MyObject]).isInitialized()).toBe(true);
   });
 
   test('can serialize and deserialize Infinity', () => {
     const objToSerialize = {i: Infinity, ni: -Infinity};
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).i).toBe(Infinity);
-    expect(ESSerializer.deserialize(serializedText).ni).toBe(-Infinity);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).i).toBe(Infinity);
+    expect(Serializer.deserialize(serializedText).ni).toBe(-Infinity);
   });
 
   test('can serialize and deserialize NaN', () => {
     const objToSerialize = {nan: NaN};
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).nan).toBe(NaN);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).nan).toBe(NaN);
   });
 
   test('can serialize and deserialize null', () => {
     const objToSerialize = {n: null};
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(Object.keys(deserializedObj).includes('n')).toBe(true);
     expect(deserializedObj.n).toBe(null);
   });
 
   test('can serialize and deserialize undefined', () => {
     const objToSerialize = {u: undefined};
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(Object.keys(deserializedObj).includes('u')).toBe(true);
     expect(deserializedObj.u).toBe(undefined);
   });
@@ -129,8 +129,8 @@ describe('Test deserialize', () => {
       f: new Boolean(false),
       t: new Boolean(true)
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     // noinspection JSPrimitiveTypeWrapperUsage
     expect(deserializedObj.f).toStrictEqual(new Boolean(false));
     // noinspection JSPrimitiveTypeWrapperUsage
@@ -142,8 +142,8 @@ describe('Test deserialize', () => {
       e: new Error(),
       e2: new Error('unexpected')
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.name).toBe('Error');
     expect(deserializedObj.e2.message).toBe('unexpected');
   });
@@ -152,8 +152,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: new EvalError('Failed to parse')
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.message).toBe('Failed to parse');
   });
 
@@ -161,8 +161,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: new RangeError('Invalid input')
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.message).toBe('Invalid input');
   });
 
@@ -177,8 +177,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: error
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.name).toBe('ReferenceError');
   });
 
@@ -193,8 +193,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: error
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.message).toBe((error as SyntaxError).message);
     expect(deserializedObj.e.message).toMatch(/^Unexpected identifier/);
   });
@@ -210,8 +210,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: error
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.name).toBe('TypeError');
   });
 
@@ -225,8 +225,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       e: error
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    const deserializedObj = ESSerializer.deserialize(serializedText);
+    const serializedText = Serializer.serialize(objToSerialize);
+    const deserializedObj = Serializer.deserialize(serializedText);
     expect(deserializedObj.e.message).toBe('URI malformed');
   });
 
@@ -238,8 +238,8 @@ describe('Test deserialize', () => {
       const objToSerialize = {
         e: e
       };
-      const serializedText = ESSerializer.serialize(objToSerialize);
-      const deserializedObj = ESSerializer.deserialize(serializedText);
+      const serializedText = Serializer.serialize(objToSerialize);
+      const deserializedObj = Serializer.deserialize(serializedText);
       expect(deserializedObj.e.stack).toBe('AggregateError: All promises were rejected');
       expect(deserializedObj.e.errors[0].message).toBe('find a bug');
       expect(deserializedObj.e.errors[1].message).toBe('Invalid type');
@@ -251,8 +251,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       bi: 12345678987654321n
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).bi).toBe(12345678987654321n);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).bi).toBe(12345678987654321n);
   });
 
   test('can serialize and deserialize String wrapper object', () => {
@@ -260,113 +260,113 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       s: new String('text')
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
+    const serializedText = Serializer.serialize(objToSerialize);
     // noinspection JSPrimitiveTypeWrapperUsage
-    expect(ESSerializer.deserialize(serializedText).s).toStrictEqual(new String('text'));
+    expect(Serializer.deserialize(serializedText).s).toStrictEqual(new String('text'));
   });
 
   test('can serialize and deserialize Regular Expression', () => {
     const objToSerialize = {
       re: /ab+c/i
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).re).toStrictEqual(/ab+c/i);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).re).toStrictEqual(/ab+c/i);
   });
 
   test('can serialize and deserialize Int8Array', () => {
     const objToSerialize = {
       a: new Int8Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Int8Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Int8Array([29, 42]));
   });
 
   test('can serialize and deserialize Uint8Array', () => {
     const objToSerialize = {
       a: new Uint8Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Uint8Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Uint8Array([29, 42]));
   });
 
   test('can serialize and deserialize Uint8ClampedArray', () => {
     const objToSerialize = {
       a: new Uint8ClampedArray([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Uint8ClampedArray([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Uint8ClampedArray([29, 42]));
   });
 
   test('can serialize and deserialize Int16Array', () => {
     const objToSerialize = {
       a: new Int16Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Int16Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Int16Array([29, 42]));
   });
 
   test('can serialize and deserialize Uint16Array', () => {
     const objToSerialize = {
       a: new Uint16Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Uint16Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Uint16Array([29, 42]));
   });
 
   test('can serialize and deserialize Int32Array', () => {
     const objToSerialize = {
       a: new Int32Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Int32Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Int32Array([29, 42]));
   });
 
   test('can serialize and deserialize Uint32Array', () => {
     const objToSerialize = {
       a: new Uint32Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Uint32Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Uint32Array([29, 42]));
   });
 
   test('can serialize and deserialize Float32Array', () => {
     const objToSerialize = {
       a: new Float32Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Float32Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Float32Array([29, 42]));
   });
 
   test('can serialize and deserialize Float64Array', () => {
     const objToSerialize = {
       a: new Float64Array([29, 42])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new Float64Array([29, 42]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new Float64Array([29, 42]));
   });
 
   test('can serialize and deserialize BigInt64Array', () => {
     const objToSerialize = {
       a: new BigInt64Array([29n, 42n])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new BigInt64Array([29n, 42n]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new BigInt64Array([29n, 42n]));
   });
 
   test('can serialize and deserialize BigUint64Array', () => {
     const objToSerialize = {
       a: new BigUint64Array([29n, 42n])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).a).toStrictEqual(new BigUint64Array([29n, 42n]));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).a).toStrictEqual(new BigUint64Array([29n, 42n]));
   });
 
   test('can serialize and deserialize Set', () => {
     const objToSerialize = {
       set: new Set([42, 55, 55, 'Hello', {a: 1, b: 2}, {a: 1, b: 2}])
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).set).toStrictEqual(new Set([42, 55, 'Hello', {
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).set).toStrictEqual(new Set([42, 55, 'Hello', {
       a: 1,
       b: 2
     }, {a: 1, b: 2}]));
@@ -379,8 +379,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       bf: arrayBuffer
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).bf).toStrictEqual(arrayBuffer);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).bf).toStrictEqual(arrayBuffer);
   });
 
   test('can serialize and deserialize SharedArrayBuffer', () => {
@@ -390,8 +390,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       sab: sab
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).sab).toStrictEqual(sab);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).sab).toStrictEqual(sab);
   });
 
   test('can serialize and deserialize DataView', () => {
@@ -401,32 +401,32 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       dv: dataView
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).dv).toStrictEqual(dataView);
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).dv).toStrictEqual(dataView);
   });
 
   test('can serialize and deserialize Intl.Collator', () => {
     const objToSerialize = {
       ic: new Intl.Collator('de', {sensitivity: 'base'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).ic).toStrictEqual(new Intl.Collator('de', {sensitivity: 'base'}));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).ic).toStrictEqual(new Intl.Collator('de', {sensitivity: 'base'}));
   });
 
   test('can serialize and deserialize Intl.DateTimeFormat', () => {
     const objToSerialize = {
       idtf: new Intl.DateTimeFormat('de-DE', {weekday: 'long'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).idtf).toStrictEqual(new Intl.DateTimeFormat('de-DE', {weekday: 'long'}));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).idtf).toStrictEqual(new Intl.DateTimeFormat('de-DE', {weekday: 'long'}));
   });
 
   test('can serialize and deserialize Intl.ListFormat', () => {
     const objToSerialize = {
       ilf: new Intl.ListFormat('en-GB', {style: 'long', type: 'conjunction'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).ilf).toStrictEqual(new Intl.ListFormat('en-GB', {
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).ilf).toStrictEqual(new Intl.ListFormat('en-GB', {
       style: 'long',
       type: 'conjunction'
     }));
@@ -436,8 +436,8 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       inf: new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).inf).toStrictEqual(new Intl.NumberFormat('de-DE', {
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).inf).toStrictEqual(new Intl.NumberFormat('de-DE', {
       style: 'currency',
       currency: 'EUR'
     }));
@@ -447,56 +447,56 @@ describe('Test deserialize', () => {
     const objToSerialize = {
       ipr: new Intl.PluralRules('ar-EG')
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).ipr).toStrictEqual(new Intl.PluralRules('ar-EG'));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).ipr).toStrictEqual(new Intl.PluralRules('ar-EG'));
   });
 
   test('can serialize and deserialize Intl.RelativeTimeFormat', () => {
     const objToSerialize = {
       irtf: new Intl.RelativeTimeFormat('zh', {style: 'narrow'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).irtf).toStrictEqual(new Intl.RelativeTimeFormat('zh', {style: 'narrow'}));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).irtf).toStrictEqual(new Intl.RelativeTimeFormat('zh', {style: 'narrow'}));
   });
 
   test('can serialize and deserialize Intl.Locale', () => {
     const objToSerialize = {
       il: new Intl.Locale('zh-CN', {hourCycle: 'h12'})
     };
-    const serializedText = ESSerializer.serialize(objToSerialize);
-    expect(ESSerializer.deserialize(serializedText).il).toStrictEqual(new Intl.Locale('zh-CN', {hourCycle: 'h12'}));
+    const serializedText = Serializer.serialize(objToSerialize);
+    expect(Serializer.deserialize(serializedText).il).toStrictEqual(new Intl.Locale('zh-CN', {hourCycle: 'h12'}));
   });
 });
 
 describe('Test class registry', () => {
   beforeEach(() => {
-    ESSerializer.clearRegisteredClasses();
+    Serializer.clearRegisteredClasses();
   });
 
   test('can registerClass', () => {
-    ESSerializer.registerClass(Person);
+    Serializer.registerClass(Person);
 
     const p = new Person(42);
-    const serializedText = ESSerializer.serialize(p);
-    expect(ESSerializer.deserialize(serializedText).isOld()).toBe(false);
+    const serializedText = Serializer.serialize(p);
+    expect(Serializer.deserialize(serializedText).isOld()).toBe(false);
   });
 
   test('can registerClasses', () => {
-    ESSerializer.registerClasses([SuperClassA, ClassA, ClassB, ClassC]);
+    Serializer.registerClasses([SuperClassA, ClassA, ClassB, ClassC]);
 
     const serializedText = '{"_hobby":"football","*type":"ClassB","toy":{"_height":29,"*type":"ClassC"},"friends":[{"_name":"Old man","age":88,"*type":"ClassA"},{"_height":54,"*type":"ClassC"},"To be or not to be"]}';
-    expect(ESSerializer.deserialize(serializedText).toy.height).toBe(29);
+    expect(Serializer.deserialize(serializedText).toy.height).toBe(29);
   });
 });
 
 describe('Test clear operation', () => {
   test('can clear registered classes', () => {
-    ESSerializer.registerClasses([SuperClassA, ClassA, ClassB, ClassC]);
-    ESSerializer.clearRegisteredClasses();
+    Serializer.registerClasses([SuperClassA, ClassA, ClassB, ClassC]);
+    Serializer.clearRegisteredClasses();
     const serializedText = '{"_hobby":"football","*type":"ClassB","toy":{"_height":29,"*type":"ClassC"},"friends":[{"_name":"Old man","age":88,"*type":"ClassA"},{"_height":54,"*type":"ClassC"},"To be or not to be"]}';
     expect(() => {
-      ESSerializer.deserialize(serializedText);
+      Serializer.deserialize(serializedText);
     }).toThrow('Class "ClassB" not found during deserialization. ' +
-      'You must register it with: "ESSerializer.registerClass(ClassB);"');
+      'You must register it with: "Serializer.registerClass(ClassB);"');
   });
 });

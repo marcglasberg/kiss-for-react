@@ -156,7 +156,7 @@ export type PageDirection = 'forward' | 'backward';
  *
  * If the same action class loads different lists (one per user, per tab, etc.), override
  * `pagesKeyParams()` to tell them apart. Loads of different keys don't affect each other, and
- * the key is also the `statusKey` of the action, so `useIsWaiting(LoadTodos, { statusKey })`
+ * the key is also the `scopeKey` of the action, so `useIsWaiting(LoadTodos, { scopeKey })`
  * tells if that list is loading:
  *
  * ```ts
@@ -186,7 +186,7 @@ export type PageDirection = 'forward' | 'backward';
  * - It should not be combined with `nonReentrant` or `ignoreOld`, since it already decides
  *   which loads run. Dispatching it with those throws a `StoreException`.
  * - To poll a list, override `createPollingAction()` to return a `'refresh'`.
- * - Do not override `reduce` or `statusKey` (the dispatch throws a `StoreException`), and an
+ * - Do not override `reduce` or `scopeKey` (the dispatch throws a `StoreException`), and an
  *   `abortDispatch` override must call `super.abortDispatch()`.
  */
 export abstract class LoadPages<St, Page, PageParam = unknown> extends KissAction<St> {
@@ -300,8 +300,8 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
    * pagesKeyParams() { return this.postId; }
    * ```
    *
-   * The result is also the `statusKey` of the action, so that
-   * `useIsWaiting(LoadComments, { statusKey: postId })` tells if the list of that post is
+   * The result is also the `scopeKey` of the action, so that
+   * `useIsWaiting(LoadComments, { scopeKey: postId })` tells if the list of that post is
    * loading.
    *
    * Params are compared with `Object.is`, except arrays and plain objects, which are compared
@@ -311,8 +311,8 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
     return null;
   }
 
-  /** The `statusKey` is `pagesKeyParams()`. Do NOT override this (the dispatch throws a `StoreException`); override `pagesKeyParams()`. */
-  get statusKey(): unknown {
+  /** The `scopeKey` is `pagesKeyParams()`. Do NOT override this (the dispatch throws a `StoreException`); override `pagesKeyParams()`. */
+  get scopeKey(): unknown {
     return this.pagesKeyParams();
   }
 
@@ -339,7 +339,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
     if (!this._loadsMore) return false;
 
     // Another load of the same list is running. Note this action is not in progress yet.
-    if (this.store.isWaiting(this._type, { statusKey: this.statusKey })) return true;
+    if (this.store.isWaiting(this._type, { scopeKey: this.scopeKey })) return true;
 
     // There is no page to load in that direction. But when no page was loaded yet, the first
     // page is loaded.
@@ -440,7 +440,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
   // Aborts the other loads of the same list (same class and `pagesKeyParams()`) in progress.
   private _abortOtherLoads(): void {
     for (const other of this.store.actionsInProgress()) {
-      if (other !== this && other instanceof this._type && _isSameNonReentrantKey(other.statusKey, this.statusKey))
+      if (other !== this && other instanceof this._type && _isSameNonReentrantKey(other.scopeKey, this.scopeKey))
         other._abort(`A newer ${this.constructor.name} ('${this.which}') started loading the same pages.`);
     }
   }
@@ -458,8 +458,8 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
 
     _checkNotOverridden(this, LoadPages, 'a LoadPages', 'reduce',
       'Implement `getPagesFromState`, `applyPagesToState`, `initialPageParam`, `loadPage` and `nextPageParam` instead.');
-    _checkNotOverridden(this, LoadPages, 'a LoadPages', 'statusKey',
-      'Override `pagesKeyParams()` instead, which is also the `statusKey`.');
+    _checkNotOverridden(this, LoadPages, 'a LoadPages', 'scopeKey',
+      'Override `pagesKeyParams()` instead, which is also the `scopeKey`.');
 
     if (!['first', 'next', 'previous', 'refresh'].includes(this.which))
       throw new StoreException(

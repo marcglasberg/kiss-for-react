@@ -24,6 +24,11 @@ const namingRules = [
 // The annotation rule is only on in `state-annotations.ts`, so other demos need no decorators.
 // The other opt-in rules are not in the recommended config, so they're added here as warnings.
 const allRules = { ...kiss.configs.recommended.rules };
+// Style rules apply only to their own demos, with one style per file.
+allRules['kiss-for-react/prefer-class-actions'] = 'off';
+allRules['kiss-for-react/prefer-function-actions'] = 'off';
+allRules['kiss-for-react/prefer-class-state'] = 'off';
+allRules['kiss-for-react/prefer-plain-object-state'] = 'off';
 for (const name of Object.keys(kiss.rules)) {
   const rule = `kiss-for-react/${name}`;
   if (!namingRules.includes(rule) && name !== 'missing-state-class') allRules[rule] ??= 'warn';
@@ -47,6 +52,8 @@ export default [
       reportUnusedDisableDirectives: 'warn',
     },
   },
+  {files: ['class-state.ts'], rules: {'kiss-for-react/prefer-class-state': 'warn'}},
+  {files: ['plain-object-state.ts'], rules: {'kiss-for-react/prefer-plain-object-state': 'warn'}},
   {
     files: ['state-annotations.ts'],
     rules: { 'kiss-for-react/missing-state-class': 'warn' },
@@ -54,5 +61,16 @@ export default [
   {
     files: ['naming.ts'],
     rules: Object.fromEntries(namingRules.map((rule) => [rule, 'warn'])),
+  },
+  {
+    files: ['class-style.ts'],
+    rules: { 'kiss-for-react/prefer-class-actions': 'warn' },
+  },
+  {
+    files: ['function-style.ts'],
+    rules: {
+      'kiss-for-react/prefer-function-actions': 'warn',
+      'kiss-for-react/extend-base-action': 'off',
+    },
   },
 ];

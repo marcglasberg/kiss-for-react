@@ -3,6 +3,7 @@ export { configureActions, createAction, ActionDefinition, ActionTools } from '.
 export { ActionType, AbstractActionType } from './ActionType';
 import { ClassPersistor } from './ClassPersistor';
 export { stateClass } from './stateClass';
+export { Serializer } from './Esserializer';
 import { ProcessPersistence } from './ProcessPersistence';
 import {
   ActionStatus,

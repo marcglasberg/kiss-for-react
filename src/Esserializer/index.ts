@@ -14,7 +14,7 @@ export type ClassOrEnum = { new(...args: any[]): any } | object;
  * into instances of those classes. Also supports built-in types JSON doesn't, like
  * `undefined`, `NaN`, BigInt, Date, Map, Set, typed arrays, errors and Intl objects.
  */
-export class ESSerializer {
+export class Serializer {
 
   /** Classes available to every `deserialize` call, in addition to the ones passed to it. */
   private static registeredClasses: Array<ClassOrEnum> = [];

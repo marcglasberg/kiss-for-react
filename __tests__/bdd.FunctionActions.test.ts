@@ -274,7 +274,7 @@ Bdd(feature)
     const Load = (key: string, gate: Gate) => {
       calls++;
       return createAction({ type: Load,
-        get statusKey(): string { return key; },
+        get scopeKey(): string { return key; },
         async reduce(): Promise<null> { await gate.promise; return null; },
       });
     };
@@ -290,12 +290,12 @@ Bdd(feature)
     const gate = new Gate(), action = Load('A', gate);
     const pending = store.dispatchAndWait(action);
     const all = store.waitAllActionTypes(types), one = store.waitActionType(Load);
-    expect(store.isWaiting(Load, { statusKey: 'A' })).toBe(true);
-    expect(store.isWaiting(Load, { statusKey: 'B' })).toBe(false);
+    expect(store.isWaiting(Load, { scopeKey: 'A' })).toBe(true);
+    expect(store.isWaiting(Load, { scopeKey: 'B' })).toBe(false);
     const suspense = store._suspenseValue(types, 'A');
     expect(suspense).toBeInstanceOf(Promise);
     expect(store._suspenseValue([...types], 'A')).toBe(suspense);
-    store.abort(types, { statusKey: 'A' }); gate.open(); await pending;
+    store.abort(types, { scopeKey: 'A' }); gate.open(); await pending;
     expect(await finish).toBe(action);
     expect(await one).toBe(action);
     await all; await suspense;
@@ -344,7 +344,7 @@ Bdd(feature)
   .then('Only the dispatched factory in its own store has a failure and its name remains readable.')
   .run(async () => {
     const make = () => { const Fail = (key: string) => createAction({ type: Fail,
-      get statusKey(): string { return key; },
+      get scopeKey(): string { return key; },
       reduce(): null { throw new UserException('failed'); },
     }); return Fail; };
     const A = make(), B = make(), first = newStore(), second = newStore();
@@ -353,10 +353,10 @@ Bdd(feature)
     expect(a.constructor).not.toBe(b.constructor);
     await first.dispatchAndWait(a);
     expect(first.isFailed(A)).toBe(true);
-    expect(first.exceptionFor(A, { statusKey: 'x' })?.message).toBe('failed');
+    expect(first.exceptionFor(A, { scopeKey: 'x' })?.message).toBe('failed');
     expect(first.isFailed(B)).toBe(false);
     expect(second.isFailed(A)).toBe(false);
-    first.clearExceptionFor([A, ClassIncrement], { statusKey: 'x' });
+    first.clearExceptionFor([A, ClassIncrement], { scopeKey: 'x' });
     expect(first.isFailed(A)).toBe(false);
   });
 

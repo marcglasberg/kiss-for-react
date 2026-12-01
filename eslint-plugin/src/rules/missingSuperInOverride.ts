@@ -24,7 +24,7 @@ import { createRule, findMethod, getTypeInfo, memberName } from '../utils.js';
  *   or `'previous'` then runs while another load of the list is running, or when there is no
  *   page in that direction), the `ignoreFresh` or `ignoreThrottle` getter without
  *   `super.ignoreFresh` or `super.ignoreThrottle` (a `'next'` or `'previous'` is then aborted
- *   while the list is fresh or throttled), and the `statusKey` getter, which is
+ *   while the list is fresh or throttled), and the `scopeKey` getter, which is
  *   `pagesKeyParams()` and must not be overridden (at runtime, the dispatch also throws a
  *   `StoreException` for it).
  *
@@ -69,8 +69,8 @@ export default createRule({
       loadPagesIgnoreFresh:
         'This `{{name}}` doesn\'t read `super.{{name}}`, so a `\'next\'` or `\'previous\'` of this ' +
         '`LoadPages` is aborted while the list is {{period}}. Return `... || super.{{name}}`.',
-      loadPagesStatusKey:
-        'Don\'t override `statusKey` in a `LoadPages`. It\'s `pagesKeyParams()`, which the `LoadPages` ' +
+      loadPagesScopeKey:
+        'Don\'t override `scopeKey` in a `LoadPages`. It\'s `pagesKeyParams()`, which the `LoadPages` ' +
         'uses to find the other loads of the same list. Override `pagesKeyParams()` instead.',
     },
   },
@@ -84,12 +84,12 @@ export default createRule({
       const abortDispatch = findMethod(classNode, 'abortDispatch');
       const ignoreFresh = findGetter(classNode, 'ignoreFresh');
       const ignoreThrottle = findGetter(classNode, 'ignoreThrottle');
-      const statusKey = findGetter(classNode, 'statusKey');
-      if (!reduce && !abortDispatch && !ignoreFresh && !ignoreThrottle && !statusKey) return;
+      const scopeKey = findGetter(classNode, 'scopeKey');
+      if (!reduce && !abortDispatch && !ignoreFresh && !ignoreThrottle && !scopeKey) return;
       if (!isActionClass(classNode, context, typeInfo)) return;
 
       // The overrides of a `LoadPages`.
-      if ((abortDispatch || ignoreFresh || ignoreThrottle || statusKey) && extendsLoadPages(classNode, context, typeInfo)) {
+      if ((abortDispatch || ignoreFresh || ignoreThrottle || scopeKey) && extendsLoadPages(classNode, context, typeInfo)) {
         if (abortDispatch && !callsSuper(abortDispatch, 'abortDispatch')) {
           context.report({node: abortDispatch.key, messageId: 'loadPagesAbortDispatch'});
         }
@@ -98,8 +98,8 @@ export default createRule({
             context.report({node: getter.key, messageId: 'loadPagesIgnoreFresh', data: {name, period}});
           }
         }
-        if (statusKey) {
-          context.report({node: statusKey.key, messageId: 'loadPagesStatusKey'});
+        if (scopeKey) {
+          context.report({node: scopeKey.key, messageId: 'loadPagesScopeKey'});
         }
       }
       if (!reduce) return;

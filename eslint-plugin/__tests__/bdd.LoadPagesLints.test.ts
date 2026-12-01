@@ -161,10 +161,10 @@ Bdd(feature)
     val('Member', 'ignoreThrottle'),
     val('Message', 'doesn\'t read `super.ignoreThrottle`, so a `\'next\'` or `\'previous\'` of this `LoadPages` is aborted while the list is throttled'))
   .example(
-    val('Override', 'a statusKey getter'),
-    val('Code', 'get statusKey() { return \'todos\'; }'),
-    val('Member', 'statusKey'),
-    val('Message', 'Don\'t override `statusKey` in a `LoadPages`'))
+    val('Override', 'a scopeKey getter'),
+    val('Code', 'get scopeKey() { return \'todos\'; }'),
+    val('Member', 'scopeKey'),
+    val('Message', 'Don\'t override `scopeKey` in a `LoadPages`'))
   .run(async (ctx) => {
     const code = loadTodos(`\n  ${ctx.example.val('Code')}`);
     for (const types of [true, false]) {
@@ -187,7 +187,7 @@ Bdd(feature)
     val('Override', 'an ignoreFresh getter that reads super.ignoreFresh'),
     val('Code', 'get ignoreFresh() { return this.force || super.ignoreFresh; }\n  force = false;'))
   .example(
-    val('Override', 'pagesKeyParams, instead of statusKey'),
+    val('Override', 'pagesKeyParams, instead of scopeKey'),
     val('Code', 'pagesKeyParams() { return \'todos\'; }'))
   .example(
     val('Override', 'the same overrides, in an action that is not a LoadPages'),
@@ -200,7 +200,7 @@ Bdd(feature)
 class LoadText extends KissAction<State> {
   abortDispatch() { return this.state.todos === null; }
   get ignoreFresh() { return true; }
-  get statusKey() { return 'text'; }
+  get scopeKey() { return 'text'; }
   reduce() { return null; }
 }
 `;

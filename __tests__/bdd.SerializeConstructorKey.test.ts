@@ -1,12 +1,12 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { ClassPersistor, KissAction, Store } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 import { delayMillis } from '../src/utils';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with a constructor key');
+const feature = new Feature('Serializer with a constructor key');
 
 Bdd(feature)
   .scenario('A plain object with a constructor key is serialized and read back.')
@@ -22,7 +22,7 @@ Bdd(feature)
   .run(async (ctx) => {
     const value = { the: 3, constructor: JSON.parse(ctx.example.val('Constructor')) };
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(value), []);
+    const read = Serializer.deserialize(Serializer.serialize(value), []);
 
     expect(read).toEqual(value);
     expect(Object.getPrototypeOf(read)).toBe(Object.prototype);
@@ -37,7 +37,7 @@ Bdd(feature)
   .run(async (_) => {
     const original = new WordCounts({ the: 3, constructor: 1, toString: 2 });
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [WordCounts]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [WordCounts]);
 
     expect(read).toBeInstanceOf(WordCounts);
     expect(read.counts).toEqual({ the: 3, constructor: 1, toString: 2 });
@@ -85,7 +85,7 @@ Bdd(feature)
   .run(async (_) => {
     const original = new (Money as any)(42);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [Money]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [Money]);
 
     expect(read).toBeInstanceOf(Money);
     expect(read.amount).toBe(42);
@@ -121,7 +121,7 @@ class MemoryStorage {
   serialized: string | null = null;
 
   persistor<St>(classes: any[]): ClassPersistor<St> {
-    ESSerializer.clearRegisteredClasses();
+    Serializer.clearRegisteredClasses();
     const persistor = new ClassPersistor<St>(
       async () => this.serialized,
       async (s) => { this.serialized = s; },

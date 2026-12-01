@@ -135,14 +135,14 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('The store aborts only the actions with the given statusKey.')
-  .given('An action type with a statusKey, dispatched with "A" and "B".')
-  .when('The store aborts that action type, with the statusKey of "A".')
+  .scenario('The store aborts only the actions with the given scopeKey.')
+  .given('An action type with a scopeKey, dispatched with "A" and "B".')
+  .when('The store aborts that action type, with the scopeKey of "A".')
   .then('"A" is aborted, but "B" is not: it finishes, and changes the state.')
   .and('The action type is still waiting for "B", but not for "A".')
   .run(async (_) => {
     class FetchByKey extends FetchText {
-      get statusKey() { return this.text; }
+      get scopeKey() { return this.text; }
     }
 
     const trace: string[] = [];
@@ -154,14 +154,14 @@ Bdd(feature)
     const promiseA = store.dispatchAndWait(actionA);
     const promiseB = store.dispatchAndWait(actionB);
 
-    store.abort(FetchByKey, { statusKey: 'A' });
+    store.abort(FetchByKey, { scopeKey: 'A' });
 
     expect(actionA.isAborted).toBe(true);
     expect(actionB.isAborted).toBe(false);
     expect(trace).toEqual(['A cancelled']);
     expect((await promiseA).isDispatchAborted).toBe(true);
-    expect(store.isWaiting(FetchByKey, { statusKey: 'A' })).toBe(false);
-    expect(store.isWaiting(FetchByKey, { statusKey: 'B' })).toBe(true);
+    expect(store.isWaiting(FetchByKey, { scopeKey: 'A' })).toBe(false);
+    expect(store.isWaiting(FetchByKey, { scopeKey: 'B' })).toBe(true);
 
     gateB.open();
     expect((await promiseB).isDispatchAborted).toBe(false);

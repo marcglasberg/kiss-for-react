@@ -10,6 +10,10 @@
 * Function reducers, getters, `abortReduce`, `shouldRetry`, and `createPollingAction`
   need explicit return annotations to preserve TypeScript member inference.
 
+## 2.1.0
+
+* Exported the serializer/deserializer as `Serializer` so it can be used directly.
+
 ## 2.0.10
 
 * Added optional `@stateClass` decorator to mark state classes for linters, without 
@@ -34,7 +38,7 @@
 
   The same is true for `store.isWaiting`, `store.isFailed`, `store.exceptionFor` and
   `store.clearExceptionFor`, and for the same methods inside an action (`this.isWaiting`,
-  etc.). An empty array returns `false` (or `null`). A `statusKey` applies to all the types 
+  etc.). An empty array returns `false` (or `null`). A `scopeKey` applies to all the types 
   in the array. A single type still works as before: `useIsWaiting(LoadUser)`,
   `useIsWaiting([LoadUser])` and `useIsWaiting([LoadUser, LoadPosts])` are all valid.
 
@@ -67,7 +71,7 @@
 
 * **Overriding `reduce()` in a subclass of these Kiss base classes now throws a `StoreException`: 
   `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush`, `ServerPush` or `LoadPages`
-  that overrides `reduce()` (or, in a `LoadPages`, the `statusKey` getter). Before, only 
+  that overrides `reduce()` (or, in a `LoadPages`, the `scopeKey` getter). Before, only 
   the docs and the ESLint rule `missing-super-in-override` warned about it.
 
 ## 2.0.4
@@ -412,7 +416,7 @@
   over). Only one load per list runs at a time: a `'next'` or `'previous'` is aborted while
   the list is loading, and a `'first'` or `'refresh'` aborts the running loads. `maxPages`
   limits the pages kept, dropping the page at the other end. `pagesKeyParams()` separates the
-  lists loaded by the same class, and is also the `statusKey`. `fresh` and `throttle` only
+  lists loaded by the same class, and is also the `scopeKey`. `fresh` and `throttle` only
   apply to `'first'` and `'refresh'`. It can't be combined with `nonReentrant` or
   `ignoreOld`. If the state is persisted with a `ClassPersistor`, add `Pages` to its classes.
 
@@ -445,7 +449,7 @@
   and `dispatchAndWait` resolves. A request that ignores the signal still finishes, and only
   then its result is ignored. An action aborted during `before` doesn't run its reducer, one
   aborted while waiting to retry stops retrying, and one aborted before it's dispatched
-  doesn't run at all. Pass `{ statusKey }` to abort only the actions with that key. Use it
+  doesn't run at all. Pass `{ scopeKey }` to abort only the actions with that key. Use it
   for a "Cancel" button, or in `useStoreEffect` with `onUnmount: (store) => store.abort(LoadUser)`,
   to cancel the request a component started when it unmounts.
 
@@ -572,26 +576,26 @@
   so that different action classes share the same key. These keys are shared with
   `OptimisticCommand`.
 
-* New **`statusKey`** on actions, to tell apart the actions of the same class in `isWaiting`,
+* New **`scopeKey`** on actions, to tell apart the actions of the same class in `isWaiting`,
   `isFailed`, `exceptionFor` and `clearExceptionFor` (on the store, in actions, and in the
   hooks `useIsWaiting`, `useIsFailed`, `useExceptionFor` and `useClearExceptionFor`). Override
-  the getter to return a value made from the action's own fields, like `get statusKey() {
+  the getter to return a value made from the action's own fields, like `get scopeKey() {
   return this.userId; }`, and pass the same value in the new options parameter:
-  `useIsWaiting(LoadUser, { statusKey: userId })`. Without the option, the functions consider
+  `useIsWaiting(LoadUser, { scopeKey: userId })`. Without the option, the functions consider
   all actions of the type, as before. Arrays and plain objects used as keys are compared by
   content. The key must always return the same value for the same action.
 
-  - The store now keeps, for each failure, only the action type, its `statusKey` and the error,
-    instead of the whole action object. Without `statusKey` there is at most one record per
+  - The store now keeps, for each failure, only the action type, its `scopeKey` and the error,
+    instead of the whole action object. Without `scopeKey` there is at most one record per
     action class; with it, one per key that failed, replaced when the same key fails again and
     removed when an action with that key is dispatched again.
-  - `clearExceptionFor(Type, { statusKey })` clears one key; `clearExceptionFor(Type)` clears
+  - `clearExceptionFor(Type, { scopeKey })` clears one key; `clearExceptionFor(Type)` clears
     all keys of the type. New `clearAllExceptions()` (store and action) clears all types.
     `clearInternalActionProps()` now calls it, so `logOut()`, `setShutDown(true)` and
     `dispose()` clear the failures too.
-  - New exported type `StatusOptions` (`{ statusKey?: unknown }`).
+  - New exported type `StatusOptions` (`{ scopeKey?: unknown }`).
 
-* New hook `useSuspense(ActionType, { statusKey?, throwErrors? })`, for apps that prefer
+* New hook `useSuspense(ActionType, { scopeKey?, throwErrors? })`, for apps that prefer
   React's `<Suspense>` and error boundaries to `useIsWaiting`/`useIsFailed` checks, like
   TanStack Query's `useSuspenseQuery`. While an action of the type (or of a subclass) is in
   progress, the hook throws a stable promise, so the nearest `<Suspense>` shows its fallback
@@ -605,7 +609,7 @@
 
   ```tsx
   function UserName({ userId }: { userId: string }) {
-    useSuspense(LoadUser, { statusKey: userId });
+    useSuspense(LoadUser, { scopeKey: userId });
     const user = useSelect((state: State) => state.users[userId]);
     return <p>{user.name}</p>;
   }

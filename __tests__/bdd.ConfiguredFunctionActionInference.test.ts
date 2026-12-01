@@ -454,7 +454,7 @@ Bdd(feature)
     const source = actions
       .replace(/reduce\(\): State/g, 'reduce()')
       .replace('async reduce(): AsyncReducer<State>', 'async reduce()')
-      .replace('get statusKey(): string', 'get statusKey()')
+      .replace('get scopeKey(): string', 'get scopeKey()')
       .replace('abortReduce(state): boolean', 'abortReduce(state)')
       .replace('shouldRetry(error, attempt): boolean', 'shouldRetry(error, attempt)')
       .replace("wrapReduce(reduce): ReturnType<KissAction<State>['wrapReduce']>", 'wrapReduce(reduce)')

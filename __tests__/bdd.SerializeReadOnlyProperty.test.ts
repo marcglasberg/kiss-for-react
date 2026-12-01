@@ -1,10 +1,10 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with read-only properties');
+const feature = new Feature('Serializer with read-only properties');
 
 Bdd(feature)
   .scenario('A read-only property holding a Map is read back with its entries.')
@@ -18,7 +18,7 @@ Bdd(feature)
     original.m.set('k', 1);
     original.m.set('j', 2);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [MapHolder]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [MapHolder]);
 
     expect(read).toBeInstanceOf(MapHolder);
     expect(read.m).toBeInstanceOf(Map);
@@ -42,8 +42,8 @@ Bdd(feature)
     const original = new holderClass();
     holderClass.change(original.value);
 
-    const read = ESSerializer.deserialize(
-      ESSerializer.serialize(original), [holderClass, ItemList, Registry]);
+    const read = Serializer.deserialize(
+      Serializer.serialize(original), [holderClass, ItemList, Registry]);
 
     expect(read).toBeInstanceOf(holderClass);
     expect(read.value).toBeInstanceOf(original.value.constructor);
@@ -63,8 +63,8 @@ Bdd(feature)
     original.settings.theme = 'dark';
     original.settings.fontSize = 14;
 
-    const read = ESSerializer.deserialize(
-      ESSerializer.serialize(original), [SettingsHolder, Settings]);
+    const read = Serializer.deserialize(
+      Serializer.serialize(original), [SettingsHolder, Settings]);
 
     expect(read).toBeInstanceOf(SettingsHolder);
     expect(read.settings).toBeInstanceOf(Settings);
@@ -91,7 +91,7 @@ Bdd(feature)
     PrimitiveHolder.value = value;
     const original = new PrimitiveHolder();
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [PrimitiveHolder]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [PrimitiveHolder]);
 
     expect(read).toBeInstanceOf(PrimitiveHolder);
     expect(Object.is(read.p, value)).toBe(true);

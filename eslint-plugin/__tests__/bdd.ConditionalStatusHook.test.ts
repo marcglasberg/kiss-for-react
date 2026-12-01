@@ -87,8 +87,8 @@ Bdd(feature)
     val('Code', 'useIsWaiting(LoadUser) || (useIsWaiting(LoadPosts) || useIsWaiting(LoadComments))'),
     val('Fixed', 'useIsWaiting([LoadUser, LoadPosts, LoadComments])'))
   .example(
-    val('Code', 'useIsWaiting(LoadUser, { statusKey: id }) || useIsWaiting(LoadPosts, { statusKey: id })'),
-    val('Fixed', 'useIsWaiting([LoadUser, LoadPosts], { statusKey: id })'))
+    val('Code', 'useIsWaiting(LoadUser, { scopeKey: id }) || useIsWaiting(LoadPosts, { scopeKey: id })'),
+    val('Fixed', 'useIsWaiting([LoadUser, LoadPosts], { scopeKey: id })'))
   .run(async (ctx) => {
     const code = component(`const value = ${ctx.example.val('Code')};`);
     const result = lint(rule, code);
@@ -131,7 +131,7 @@ Bdd(feature)
   .example(val('Code', 'useIsWaiting(LoadUser) && useIsWaiting(LoadPosts)'), val('Reported', 'useIsWaiting'))
   .example(val('Code', 'useIsWaiting(LoadUser) ?? useIsWaiting(LoadPosts)'), val('Reported', 'useIsWaiting'))
   .example(val('Code', 'useIsWaiting(LoadUser) || useIsFailed(LoadUser)'), val('Reported', 'useIsFailed'))
-  .example(val('Code', 'useIsWaiting(LoadUser, { statusKey: id }) || useIsWaiting(LoadPosts)'), val('Reported', 'useIsWaiting'))
+  .example(val('Code', 'useIsWaiting(LoadUser, { scopeKey: id }) || useIsWaiting(LoadPosts)'), val('Reported', 'useIsWaiting'))
   .example(val('Code', 'isReady && useIsWaiting(LoadUser)'), val('Reported', 'useIsWaiting'))
   .example(val('Code', 'isReady ? useIsWaiting(LoadUser) : false'), val('Reported', 'useIsWaiting'))
   .example(val('Code', 'isReady ? null : useExceptionFor(LoadUser)'), val('Reported', 'useExceptionFor'))

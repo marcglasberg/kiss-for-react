@@ -747,38 +747,38 @@ export abstract class KissAction<St> {
    * spinner in every row while any one user loads.
    *
    * Override this getter to return a value that identifies the action instance. Then, pass the
-   * same value to the status functions, in `statusKey`:
+   * same value to the status functions, in `scopeKey`:
    *
    * ```ts
    * class LoadUser extends Action {
    *   constructor(readonly userId: string) { super(); }
-   *   get statusKey() { return this.userId; }
+   *   get scopeKey() { return this.userId; }
    *   async reduce() { ... }
    * }
    *
    * // In the row of one user:
-   * const isWaiting = useIsWaiting(LoadUser, { statusKey: userId });
-   * const isFailed = useIsFailed(LoadUser, { statusKey: userId });
-   * const error = useExceptionFor(LoadUser, { statusKey: userId });
+   * const isWaiting = useIsWaiting(LoadUser, { scopeKey: userId });
+   * const isFailed = useIsFailed(LoadUser, { scopeKey: userId });
+   * const error = useExceptionFor(LoadUser, { scopeKey: userId });
    * ```
    *
    * The key can be any value: a string, a number, an array like `[userId, cartId]`, or a plain
    * object. Arrays and plain objects are compared by their content, and everything else with
-   * `Object.is`. Without `statusKey` in the options, the status functions consider all actions
+   * `Object.is`. Without `scopeKey` in the options, the status functions consider all actions
    * of the type, as usual, whatever their keys.
    *
    * ### What is kept in memory
    *
    * For `isWaiting`, nothing extra is kept: the store already holds the actions in progress,
-   * and reads their `statusKey` when asked.
+   * and reads their `scopeKey` when asked.
    *
    * For `isFailed` and `exceptionFor`, the store keeps a record of each failure: the action
-   * type, the `statusKey` and the error (not the action itself). Without a `statusKey`, there
-   * is at most one record per action class. With a `statusKey`, there is one record per key
+   * type, the `scopeKey` and the error (not the action itself). Without a `scopeKey`, there
+   * is at most one record per action class. With a `scopeKey`, there is one record per key
    * that failed: for example, one per user whose `LoadUser` failed. A record is removed when an
    * action of the same type and key is dispatched again, by `clearExceptionFor`, or by
    * `clearAllExceptions` (which `clearInternalActionProps`, `logOut` and the shutdown of the
-   * store call). So, when a `statusKey` can take many values, remember that the failures that
+   * store call). So, when a `scopeKey` can take many values, remember that the failures that
    * are never retried stay in memory until one of those is called.
    *
    * ### The key must always be the same
@@ -792,10 +792,10 @@ export abstract class KissAction<St> {
    * The reason is that the store reads the key at different moments: when the action is
    * dispatched (to clear its old failure), when it fails (to record the failure), and every
    * time `isWaiting` is asked. If the key changed between those moments, the old failure would
-   * never be cleared, or `isWaiting(LoadUser, { statusKey: userId })` would stop matching the
+   * never be cleared, or `isWaiting(LoadUser, { scopeKey: userId })` would stop matching the
    * action that is running.
    */
-  get statusKey(): unknown {
+  get scopeKey(): unknown {
     return undefined;
   }
 
@@ -815,8 +815,8 @@ export abstract class KissAction<St> {
    * if (this.isWaiting(MyAction)) { ... } // Show a spinner
    * ```
    *
-   * Pass `{ statusKey }` to consider only the actions with that `statusKey` (see `statusKey`):
-   * `this.isWaiting(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to consider only the actions with that `scopeKey` (see `scopeKey`):
+   * `this.isWaiting(LoadUser, { scopeKey: userId })`.
    *
    * Pass an array of types to know if an action of ANY of them is being processed:
    * `this.isWaiting([LoadUser, LoadPosts])`.
@@ -832,8 +832,8 @@ export abstract class KissAction<St> {
    * an `AbortDispatchException`, don't count as failures.
    * Note: This method uses the EXACT action type. Subtypes are not considered.
    *
-   * Pass `{ statusKey }` to consider only the failures with that `statusKey` (see `statusKey`):
-   * `this.isFailed(LoadUser, { statusKey: userId })`.
+   * Pass `{ scopeKey }` to consider only the failures with that `scopeKey` (see `scopeKey`):
+   * `this.isFailed(LoadUser, { scopeKey: userId })`.
    *
    * Pass an array of types to know if ANY of them failed: `this.isFailed([LoadUser, LoadPosts])`.
    */
@@ -847,8 +847,8 @@ export abstract class KissAction<St> {
    * still true).
    * Note: This method uses the EXACT type in `type`. Subtypes are not considered.
    *
-   * Pass `{ statusKey }` to get the exception of the failure with that `statusKey` (see
-   * `statusKey`): `this.exceptionFor(LoadUser, { statusKey: userId })`. Without it, if actions
+   * Pass `{ scopeKey }` to get the exception of the failure with that `scopeKey` (see
+   * `scopeKey`): `this.exceptionFor(LoadUser, { scopeKey: userId })`. Without it, if actions
    * with different keys failed, you get the `UserException` of the most recent failure.
    *
    * Pass an array of types to get the `UserException` of the first type in the array that has
@@ -871,8 +871,8 @@ export abstract class KissAction<St> {
    * this.clearExceptionFor(MyAction);
    * ```
    *
-   * Pass `{ statusKey }` to clear only the failure with that `statusKey` (see `statusKey`):
-   * `this.clearExceptionFor(LoadUser, { statusKey: userId })`. Without it, all the failures of
+   * Pass `{ scopeKey }` to clear only the failure with that `scopeKey` (see `scopeKey`):
+   * `this.clearExceptionFor(LoadUser, { scopeKey: userId })`. Without it, all the failures of
    * the type are cleared, whatever their keys.
    *
    * Pass an array of types to clear all of them: `this.clearExceptionFor([LoadUser, LoadPosts])`.
@@ -6792,11 +6792,11 @@ function _checkIncompatibleFeatures(action: KissAction<any>, description: string
  * Options for `isWaiting`, `isFailed`, `exceptionFor` and `clearExceptionFor` (and the hooks
  * `useIsWaiting`, `useIsFailed`, `useExceptionFor` and `useClearExceptionFor`).
  *
- * - `statusKey`: Only consider the actions whose `statusKey` is equal to this one. Leave it
- *   out (or pass `undefined`) to consider all actions of the type. See `KissAction.statusKey`.
+ * - `scopeKey`: Only consider the actions whose `scopeKey` is equal to this one. Leave it
+ *   out (or pass `undefined`) to consider all actions of the type. See `KissAction.scopeKey`.
  */
 export type StatusOptions = {
-  statusKey?: unknown;
+  scopeKey?: unknown;
 };
 
 /** @internal */

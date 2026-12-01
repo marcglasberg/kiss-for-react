@@ -26,7 +26,7 @@ Feature: Lint: conditional-status-hook
       | useIsWaiting(LoadUser) \|\| useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments)       | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
       | useIsWaiting([LoadUser, LoadPosts]) \|\| useIsWaiting(LoadComments)                       | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
       | useIsWaiting(LoadUser) \|\| (useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments))     | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
-      | useIsWaiting(LoadUser, { statusKey: id }) \|\| useIsWaiting(LoadPosts, { statusKey: id }) | useIsWaiting([LoadUser, LoadPosts], { statusKey: id }) |
+      | useIsWaiting(LoadUser, { scopeKey: id }) \|\| useIsWaiting(LoadPosts, { scopeKey: id }) | useIsWaiting([LoadUser, LoadPosts], { scopeKey: id }) |
 
   Scenario Outline: An array in a variable is spread into the new array, only when its type is known.
     Given A component with useIsWaiting(types) || useIsWaiting(LoadComments), where types is an array of action types.
@@ -48,7 +48,7 @@ Feature: Lint: conditional-status-hook
       | useIsWaiting(LoadUser) && useIsWaiting(LoadPosts)                      | useIsWaiting    |
       | useIsWaiting(LoadUser) ?? useIsWaiting(LoadPosts)                      | useIsWaiting    |
       | useIsWaiting(LoadUser) \|\| useIsFailed(LoadUser)                      | useIsFailed     |
-      | useIsWaiting(LoadUser, { statusKey: id }) \|\| useIsWaiting(LoadPosts) | useIsWaiting    |
+      | useIsWaiting(LoadUser, { scopeKey: id }) \|\| useIsWaiting(LoadPosts) | useIsWaiting    |
       | isReady && useIsWaiting(LoadUser)                                      | useIsWaiting    |
       | isReady ? useIsWaiting(LoadUser) : false                               | useIsWaiting    |
       | isReady ? null : useExceptionFor(LoadUser)                             | useExceptionFor |

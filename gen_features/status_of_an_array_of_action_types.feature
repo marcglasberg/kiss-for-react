@@ -49,9 +49,9 @@ Feature: Status of an array of action types
     And LoadComments is still failed.
     And The status listeners are notified only once.
 
-  Scenario: With an array, a statusKey applies to all the types in the array.
+  Scenario: With an array, a scopeKey applies to all the types in the array.
     Given LoadUser runs with the key "a", and LoadPosts failed with the key "b".
-    When The status functions are called with the array [LoadUser, LoadPosts], and a statusKey.
+    When The status functions are called with the array [LoadUser, LoadPosts], and a scopeKey.
     Then isWaiting is true only for the key "a".
     And isFailed and exceptionFor find the failure only for the key "b".
     And clearExceptionFor with the key "a" clears nothing, and with the key "b" clears the failure.
@@ -88,7 +88,7 @@ Feature: Status of an array of action types
     Then The LoadUser and LoadPosts actions are aborted, and finish without changing the state.
     And The LoadComments action is not aborted, and changes the state when it finishes.
 
-  Scenario: abort with an array and a statusKey aborts only the actions with that key.
+  Scenario: abort with an array and a scopeKey aborts only the actions with that key.
     Given LoadUser runs with the key "a", and LoadPosts runs with the keys "a" and "b".
-    When The store aborts the array [LoadUser, LoadPosts] with the statusKey "a".
+    When The store aborts the array [LoadUser, LoadPosts] with the scopeKey "a".
     Then Only the actions with the key "a" are aborted.

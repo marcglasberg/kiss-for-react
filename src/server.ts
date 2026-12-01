@@ -11,6 +11,7 @@
 // Keep it in sync with `index.ts`: `__tests__/bdd.ServerEntryPoint.test.ts` checks that it
 // exports everything of `index.ts` that is not a hook.
 export { stateClass } from './stateClass';
+export { Serializer } from './Esserializer';
 export { configureActions, createAction, ActionDefinition, ActionTools } from './createAction';
 export { ActionType, AbstractActionType } from './ActionType';
 

@@ -1,7 +1,7 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
 import { ClassPersistor, KissAction, Store } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 import { delayMillis } from '../src/utils';
 
 reporter(new FeatureFileReporter());
@@ -145,7 +145,7 @@ class MemoryStorage {
   deleted = false;
 
   persistor<St>(classes: any[]): ClassPersistor<St> {
-    ESSerializer.clearRegisteredClasses();
+    Serializer.clearRegisteredClasses();
     const persistor = new ClassPersistor<St>(
       async () => this.serialized,
       async (s) => { this.serialized = s; },

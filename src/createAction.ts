@@ -45,7 +45,7 @@ export type ActionTools<St> = {
   wrapReduce: KissAction<St>['wrapReduce'];
   abortDispatch: KissAction<St>['abortDispatch'];
   abortReduce: KissAction<St>['abortReduce'];
-  readonly statusKey: KissAction<St>['statusKey'];
+  readonly scopeKey: KissAction<St>['scopeKey'];
   isWaiting: KissAction<St>['isWaiting'];
   isFailed: KissAction<St>['isFailed'];
   exceptionFor: KissAction<St>['exceptionFor'];
@@ -117,7 +117,7 @@ type ActionOverrides<St> = {
   hasInternet?: KissAction<St>['hasInternet'];
   noInternetException?: KissAction<St>['noInternetException'];
   internetOnOffSimulation?: KissAction<St>['internetOnOffSimulation'];
-  statusKey?: KissAction<St>['statusKey'];
+  scopeKey?: KissAction<St>['scopeKey'];
   nonReentrantKeyParams?: KissAction<St>['nonReentrantKeyParams'];
   computeNonReentrantKey?: KissAction<St>['computeNonReentrantKey'];
   debounceLockBuilder?: KissAction<St>['debounceLockBuilder'];
@@ -182,7 +182,7 @@ const overrides = new Set([
   'hasInternet',
   'noInternetException',
   'internetOnOffSimulation',
-  'statusKey',
+  'scopeKey',
   'nonReentrantKeyParams',
   'computeNonReentrantKey',
   'debounceLockBuilder',
@@ -314,7 +314,7 @@ const methods = new Set([
  * Annotate these definition members to preserve custom-member inference:
  * - Synchronous `reduce`: `State`, `State | null`, or `null`.
  * - Asynchronous `reduce`: `AsyncReducer<State>` or `Promise<null>`.
- * - Every getter, including `statusKey`, with its value type.
+ * - Every getter, including `scopeKey`, with its value type.
  * - `abortReduce` and `shouldRetry`: `boolean`.
  * - `createPollingAction`: `KissAction<State>`.
  *
@@ -356,11 +356,11 @@ const methods = new Set([
  * These APIs accept mixed lists of factories and class types. A factory can be queried
  * before its first call; the query does not run the factory.
  *
- * Factory identity is the function reference, not its name. `statusKey` selects a status
+ * Factory identity is the function reference, not its name. `scopeKey` selects a status
  * group within that action type; execution features use their own key methods. Imported
  * aliases identify the same factory. Instances satisfy `instanceof KissAction`; do not
  * use `instanceof` with an arrow factory. Mock callbacks receive `KissAction<St>`, so use
- * a public property such as `statusKey` when the mock needs a parameter-based identity.
+ * a public property such as `scopeKey` when the mock needs a parameter-based identity.
  *
  * The default description uses the factory name, such as `Increment()`, without arguments
  * or custom getter values. Minification can change that name. Use `this.log` or override

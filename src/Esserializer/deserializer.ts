@@ -104,7 +104,7 @@ function deserializeFromParsedObjWithClassMapping(
   // A user class.
   const classObj = Object.prototype.hasOwnProperty.call(classMapping, type) ? classMapping[type] : undefined;
   if (!classObj) {
-    throw new Error(`Class "${type}" not found during deserialization. You must register it with: "ESSerializer.registerClass(${type});"`);
+    throw new Error(`Class "${type}" not found during deserialization. You must register it with: "Serializer.registerClass(${type});"`);
   }
 
   const constructorParameters = (options.fieldsForConstructorParameters ?? []).map((field) => {

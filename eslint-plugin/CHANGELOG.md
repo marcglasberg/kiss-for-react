@@ -72,7 +72,7 @@
 
 * The rules know the `LoadPages` base action:
   `incompatible-action-features` reports a `LoadPages` with `nonReentrant` or `ignoreOld`;
-  `missing-super-in-override` reports a `reduce` or `statusKey` override in a `LoadPages`,
+  `missing-super-in-override` reports a `reduce` or `scopeKey` override in a `LoadPages`,
   an `abortDispatch` that doesn't call `super.abortDispatch()`, and an `ignoreFresh` or
   `ignoreThrottle` getter that doesn't read the `super` value; `missing-key-params` warns
   about a `LoadPages` with fields that doesn't override `pagesKeyParams`;

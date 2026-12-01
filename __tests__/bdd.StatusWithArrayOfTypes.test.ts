@@ -19,7 +19,7 @@ abstract class Load extends KissAction<State> {
     super();
   }
 
-  get statusKey() {
+  get scopeKey() {
     return this.key;
   }
 
@@ -244,9 +244,9 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('With an array, a statusKey applies to all the types in the array.')
+  .scenario('With an array, a scopeKey applies to all the types in the array.')
   .given('LoadUser runs with the key "a", and LoadPosts failed with the key "b".')
-  .when('The status functions are called with the array [LoadUser, LoadPosts], and a statusKey.')
+  .when('The status functions are called with the array [LoadUser, LoadPosts], and a scopeKey.')
   .then('isWaiting is true only for the key "a".')
   .and('isFailed and exceptionFor find the failure only for the key "b".')
   .and('clearExceptionFor with the key "a" clears nothing, and with the key "b" clears the failure.')
@@ -257,17 +257,17 @@ Bdd(feature)
     const finish = new Deferred();
     const user = store.dispatchAndWait(new LoadUser(finish.promise, 'ok', 'a'));
 
-    expect(store.isWaiting(types, { statusKey: 'a' })).toBe(true);
-    expect(store.isWaiting(types, { statusKey: 'b' })).toBe(false);
+    expect(store.isWaiting(types, { scopeKey: 'a' })).toBe(true);
+    expect(store.isWaiting(types, { scopeKey: 'b' })).toBe(false);
 
-    expect(store.isFailed(types, { statusKey: 'b' })).toBe(true);
-    expect(store.isFailed(types, { statusKey: 'a' })).toBe(false);
-    expect(store.exceptionFor(types, { statusKey: 'b' })?.message).toBe('LoadPosts failed.');
-    expect(store.exceptionFor(types, { statusKey: 'a' })).toBe(null);
+    expect(store.isFailed(types, { scopeKey: 'b' })).toBe(true);
+    expect(store.isFailed(types, { scopeKey: 'a' })).toBe(false);
+    expect(store.exceptionFor(types, { scopeKey: 'b' })?.message).toBe('LoadPosts failed.');
+    expect(store.exceptionFor(types, { scopeKey: 'a' })).toBe(null);
 
-    store.clearExceptionFor(types, { statusKey: 'a' });
+    store.clearExceptionFor(types, { scopeKey: 'a' });
     expect(store.isFailed(LoadPosts)).toBe(true);
-    store.clearExceptionFor(types, { statusKey: 'b' });
+    store.clearExceptionFor(types, { scopeKey: 'b' });
     expect(store.isFailed(LoadPosts)).toBe(false);
 
     finish.resolve();
@@ -393,9 +393,9 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('abort with an array and a statusKey aborts only the actions with that key.')
+  .scenario('abort with an array and a scopeKey aborts only the actions with that key.')
   .given('LoadUser runs with the key "a", and LoadPosts runs with the keys "a" and "b".')
-  .when('The store aborts the array [LoadUser, LoadPosts] with the statusKey "a".')
+  .when('The store aborts the array [LoadUser, LoadPosts] with the scopeKey "a".')
   .then('Only the actions with the key "a" are aborted.')
   .run(async (_) => {
     const store = createStore();
@@ -405,7 +405,7 @@ Bdd(feature)
     const postsB = new LoadPosts(finish.promise, 'ok', 'b');
     const promises = [userA, postsA, postsB].map(action => store.dispatchAndWait(action));
 
-    store.abort([LoadUser, LoadPosts], { statusKey: 'a' });
+    store.abort([LoadUser, LoadPosts], { scopeKey: 'a' });
 
     expect(userA.isAborted).toBe(true);
     expect(postsA.isAborted).toBe(true);

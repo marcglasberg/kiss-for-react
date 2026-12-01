@@ -13,7 +13,7 @@ export class Increment extends AppAction {
   readonly tags: string[];
   get doubled() {return this.amount * 2;}
   set doubled(value) {this.amount = value / 2;}
-  get statusKey() {return this.userId;}
+  get scopeKey() {return this.userId;}
   reduce() {return this.add(this.doubled);}
   before() {this.setProp('lastUser', this.userId);}
   after() {this.log('finished', this.userId);}

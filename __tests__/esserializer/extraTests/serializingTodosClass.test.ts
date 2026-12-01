@@ -1,7 +1,7 @@
 // The Esserializer code was copied and adapted from the original copyrighted work, MIT licensed, by cshao.
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
-import { ESSerializer } from '../../../src/Esserializer';
+import { Serializer } from '../../../src/Esserializer';
 
 test('TodoList class', () => {
 
@@ -10,10 +10,10 @@ test('TodoList class', () => {
   const todo3 = new TodoItem('Third', true);
   const todos = new TodoList([todo1, todo2, todo3]);
 
-  ESSerializer.registerClasses([TodoList, TodoItem]);
+  Serializer.registerClasses([TodoList, TodoItem]);
 
-  const serialized = ESSerializer.serialize(todos);
-  const deserialized = ESSerializer.deserialize(serialized);
+  const serialized = Serializer.serialize(todos);
+  const deserialized = Serializer.deserialize(serialized);
 
   expect(serialized).toBe('{' +
     '"items":[' +

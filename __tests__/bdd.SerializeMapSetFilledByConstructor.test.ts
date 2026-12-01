@@ -1,11 +1,11 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { ClassPersistor } from '../src';
-import { ESSerializer } from '../src/Esserializer';
+import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('ESSerializer with a Map or Set filled by its constructor');
+const feature = new Feature('Serializer with a Map or Set filled by its constructor');
 
 Bdd(feature)
   .scenario('A Map or Set subclass is read back with only its saved entries.')
@@ -21,7 +21,7 @@ Bdd(feature)
     const original = new type.Subclass();
     type.change(original);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [type.Subclass]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [type.Subclass]);
 
     expect(read).toBeInstanceOf(type.Subclass);
     expect(Array.from(read)).toEqual(Array.from(original));
@@ -41,7 +41,7 @@ Bdd(feature)
     const original = new type.Subclass();
     original.clear();
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [type.Subclass]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [type.Subclass]);
 
     expect(read).toBeInstanceOf(type.Subclass);
     expect(read.size).toBe(0);
@@ -61,7 +61,7 @@ Bdd(feature)
     const original = new type.Holder();
     type.change(original.value);
 
-    const read = ESSerializer.deserialize(ESSerializer.serialize(original), [type.Holder]);
+    const read = Serializer.deserialize(Serializer.serialize(original), [type.Holder]);
 
     expect(read).toBeInstanceOf(type.Holder);
     expect(read.value).toBeInstanceOf(type.Builtin);

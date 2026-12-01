@@ -1,4 +1,8 @@
+import preferClassState from './rules/preferClassState.js';
+import preferPlainObjectState from './rules/preferPlainObjectState.js';
 import type { TSESLint } from '@typescript-eslint/utils';
+import preferClassActions from './rules/preferClassActions.js';
+import preferFunctionActions from './rules/preferFunctionActions.js';
 import functionActionReturnTypes from './rules/functionActionReturnTypes.js';
 import functionActionDefinition from './rules/functionActionDefinition.js';
 import actionFileNameEndsWithAction from './rules/actionFileNameEndsWithAction.js';
@@ -63,6 +67,10 @@ import waitConditionWithoutTimeout from './rules/waitConditionWithoutTimeout.js'
 import waitFailNeverMatches from './rules/waitFailNeverMatches.js';
 
 const rules = {
+  'prefer-class-state': preferClassState,
+  'prefer-plain-object-state': preferPlainObjectState,
+  'prefer-class-actions': preferClassActions,
+  'prefer-function-actions': preferFunctionActions,
   'function-action-return-types': functionActionReturnTypes,
   'function-action-definition': functionActionDefinition,
   'no-new-object-in-use-select': noNewObjectInUseSelect,
@@ -144,13 +152,17 @@ const plugin = {
  * export default [kiss.configs.recommended];
  * ```
  *
- * The opt-in rules are not in it, including `missing-state-class`. Turn them on yourself, if you want them:
+ * The opt-in rules are not in it, including `missing-state-class` and `prefer-function-actions`.
+ * Disable `prefer-class-actions` before enabling `prefer-function-actions`.
+ * Turn the other opt-in rules on yourself, if you want them:
  * `avoid-abort-dispatch`, `avoid-wrap-reduce`, `missing-key-params`, `missing-initial-state`, `route-in-state`, `error-observer-without-environment`, `action-name-ends-with-action`, `action-name-ends-with-underscore-action`, `action-name-without-action`, `action-file-name-ends-with-action`, `action-file-name-starts-with-action`.
  */
 plugin.configs.recommended = {
   name: 'kiss-for-react/recommended',
   plugins: {'kiss-for-react': plugin as unknown as TSESLint.FlatConfig.Plugin},
   rules: {
+    'kiss-for-react/prefer-class-state': 'warn',
+    'kiss-for-react/prefer-class-actions': 'warn',
     'kiss-for-react/function-action-return-types': 'warn',
     'kiss-for-react/function-action-definition': 'error',
     'kiss-for-react/no-new-object-in-use-select': 'error',
