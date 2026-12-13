@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3.2
 
 * The state class rules now recognize both `@stateClass` and `@stateClass('TodoItem')`.
+
 * New opt-in rule `missing-type-name` checks each state class for a stable name
   for `ClassPersistor`. It accepts a static `typeName` or a name in `@stateClass`
   and warns if the two names differ.
 
 * `event-not-spent-initially` checks the initial state passed to `store.reset()`.
   The rule ignores unrelated methods named `reset`.
+
 * `wait-condition-without-timeout` explains how resetting or shutting down the store
   affects pending waits and conditional dispatches.
 
@@ -20,6 +22,7 @@
   Other overridden callbacks warn when their returned value depends on `this`.
   Kiss also reports annotations hiding types with `any` and, with type information,
   indirect circular inference in function factories.
+
 * Added `function-action-definition` (error): wrong factory identity and lexical `this`
   in arrow callbacks. Shared action analysis follows configured creators and factories,
   including application configuration imports when type information is available.
