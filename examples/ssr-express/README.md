@@ -68,7 +68,4 @@ state restored by the persistor shows after hydration without a mismatch; and th
 HTML of the response has the items, the streamed content after the shell, and the state as
 JSON.
 
-Note: `kiss-for-react` is installed from the repository root (`file:../..`). The `.npmrc` makes
-npm pack and install it like a published package, instead of symlinking it. npm packs the root
-as it is, so after changing the library, run `npm run build` at the root, then delete
-`node_modules/kiss-for-react` here and run `npm install` again.
+This example uses `kiss-for-react@3.0.0` from npm.

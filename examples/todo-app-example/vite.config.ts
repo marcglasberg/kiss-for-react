@@ -5,8 +5,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    // `kiss-for-react` is linked from the repository root (see package.json), which has its own
-    // copy of React in its node_modules. Dedupe so the app and the library share one React instance.
+    // Keep the app and Kiss on the same React instance.
     dedupe: ['react', 'react-dom'],
   },
 })

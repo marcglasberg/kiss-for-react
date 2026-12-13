@@ -26,32 +26,11 @@ npm create vite@latest todo-app-example -- --template react-ts
 
 ## Dependency
 
-In it's `package.json` file it adds Kiss as a dependency like this:
-
-```json
-{
-  "dependencies": {
-    "kiss-for-react": "file:../.."
-  }
-}
-```
-
-That's because `todo-app-example` is inside Kiss itself, in the `examples` directory.
-If you run it from an independent project, you'll need to include Kiss from npm like this:
-
-```json
-{
-  "dependencies": {
-    "kiss-for-react": "^2.0.0"
-  }
-}
-```
-
-But be sure to use the newest package version.
+This example uses `kiss-for-react@3.0.0` from npm.
 
 ## Vite configuration
 
-The `resolve.dedupe` setting keeps the app and the linked Kiss package on one
+The `resolve.dedupe` setting keeps the app and Kiss on one
 copy of React. The state classes declare a stable `typeName` for `ClassPersistor`,
 so Vite can shorten class names in production.
 

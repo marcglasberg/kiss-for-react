@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   // to its normal entry (store, actions and hooks) everywhere.
   reactStrictMode: true,
 
-  // The package is installed from the repository root, which has its own lockfile. This silences
+  // The repository root also has a lockfile. Setting the tracing root here silences
   // the "multiple lockfiles" warning of Next.js.
   outputFileTracingRoot: process.cwd(),
 };

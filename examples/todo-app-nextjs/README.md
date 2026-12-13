@@ -90,5 +90,4 @@ names; that a duplicate todo shows the dialog without going to the server; that 
 (from the DummyJSON API, which the test answers itself) is fetched by the browser and saved on
 the server; and that the store survives client-side navigation to the stats page.
 
-Note: `kiss-for-react` is installed from the repository root (`file:../..`). The `.npmrc` makes
-npm pack and install it like a published package, instead of symlinking it. npm packs the root as it is, so after changing the library, run `npm run build` at the root, then delete `node_modules/kiss-for-react` here and run `npm install` again, and delete `.next`: the build cache trusts the version of a package in node_modules, which does not change.
+This example uses `kiss-for-react@3.0.0` from npm.

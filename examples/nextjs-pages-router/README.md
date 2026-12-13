@@ -105,5 +105,4 @@ rename goes through the API route and shows on both routes and after a full load
 failure path; and the persisted clicks and a route's slice coexist after a reload, with no
 hydration warning.
 
-Note: `kiss-for-react` is installed from the repository root (`file:../..`). The `.npmrc` makes
-npm pack and install it like a published package, instead of symlinking it. npm packs the root as it is, so after changing the library, run `npm run build` at the root, then delete `node_modules/kiss-for-react` here and run `npm install` again, and delete `.next`: the build cache trusts the version of a package in node_modules, which does not change.
+This example uses `kiss-for-react@3.0.0` from npm.

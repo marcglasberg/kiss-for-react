@@ -10,7 +10,7 @@
     "test": "npm run build && playwright test"
   },
   "dependencies": {
-    "kiss-for-react": "^2.0.6",
+    "kiss-for-react": "3.0.0",
     "next": "^16.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

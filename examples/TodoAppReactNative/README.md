@@ -14,15 +14,7 @@ The `TodoAppReactNative` is a React Native + TypeScript mobile app to demonstrat
 
 ## Dependency
 
-In it's `package.json` file it adds Kiss as a dependency like this:
-
-```json
-{
-  "dependencies": {
-    "kiss-for-react": "^1.1.0"
-  }
-}
-```
+This example uses `kiss-for-react@3.0.0` from npm.
 
 ## Importing
 
