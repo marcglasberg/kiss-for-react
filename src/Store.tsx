@@ -77,7 +77,15 @@ export interface SetPropOptions<V = any> {
  */
 export type PropPredicate = (key: unknown, value: unknown) => boolean;
 
-interface ConstructorParams<St> {
+// A store must supply each value its type promises is present.
+type ConstructorParams<St, Deps, Env, Config> = StoreOptions<St, Deps, Env, Config>
+  & Required<Pick<StoreOptions<St, Deps, Env, Config>,
+    | (undefined extends Deps ? never : 'deps')
+    | (undefined extends Env ? never : 'env')
+    | (undefined extends Config ? never : 'config')
+  >>;
+
+interface StoreOptions<St, Deps, Env, Config> {
 
   /**
    * The initial state of the app.
@@ -86,48 +94,48 @@ interface ConstructorParams<St> {
 
   /**
    * The environment the app is running in: production, staging, testing, etc. Any value, and
-   * usually an enum. Read it with `store.environment`, in actions with
-   * `this.store.environment`, and in components with `useEnvironment()`. It never changes
+   * usually an enum. Read it with `store.env`, in actions with
+   * `this.env`, and in components with `useEnv()`. It never changes
    * while the app runs.
    *
    * ```ts
    * const store = createStore<State>({
    *   initialState: State.initialState,
-   *   environment: Environment.production,
+   *   env: Environment.production,
    * });
    * ```
    *
-   * See also: `configuration` and `dependencies`, which are created by factories that get
+   * See also: `config` and `deps`, which are created by factories that get
    * the store, so they can depend on the environment.
    */
-  environment?: unknown;
+  env?: Env;
 
   /**
    * A factory that creates the configuration of the app: feature flags and other
-   * configuration values. It gets the store, so it can read `store.environment`. It's called
-   * once, when the store is created, before the `dependencies` factory. Read the result with
-   * `store.configuration`, in actions with `this.store.configuration`, and in components with
-   * `useConfiguration()`. It's meant to be immutable: it doesn't change while the app runs.
+   * configuration values. It gets the store, so it can read `store.env`. It's called
+   * once, when the store is created, before the `deps` factory. Read the result with
+   * `store.config`, in actions with `this.config`, and in components with
+   * `useConfig()`. It's meant to be immutable: it doesn't change while the app runs.
    *
    * ```ts
    * const store = createStore<State>({
    *   initialState: State.initialState,
-   *   environment: Environment.production,
-   *   configuration: (store) => new Config({ showAdminConsole: store.environment !== Environment.production }),
+   *   env: Environment.production,
+   *   config: (store) => new Config({ showAdminConsole: store.env !== Environment.production }),
    * });
    * ```
    *
    * `store.shutdown()` disposes the configuration, if it has a `[Symbol.asyncDispose]()`,
    * `[Symbol.dispose]()` or `dispose()` method.
    */
-  configuration?: (store: Store<St>) => unknown;
+  config?: (store: Store<St, unknown, Env>) => Config;
 
   /**
    * A factory that creates the dependencies of the app: the services, repositories, API
-   * clients, etc, that the actions use. It gets the store, so it can read `store.environment`
-   * and `store.configuration` (which is created first). It's called once, when the store is
-   * created. Read the result with `store.dependencies`, and in actions with
-   * `this.store.dependencies`. Components should usually not need the dependencies.
+   * clients, etc, that the actions use. It gets the store, so it can read `store.env`
+   * and `store.config` (which is created first). It's called once, when the store is
+   * created. Read the result with `store.deps`, and in actions with
+   * `this.deps`. Components should usually not need the dependencies.
    *
    * Since the dependencies belong to the store, each test creates its own store with its own
    * dependencies (fakes, for example), with nothing global to set up or reset:
@@ -135,27 +143,21 @@ interface ConstructorParams<St> {
    * ```ts
    * const store = createStore<State>({
    *   initialState: State.initialState,
-   *   environment: Environment.testing,
-   *   dependencies: (store) => new FakeDependencies(),
+   *   env: Environment.testing,
+   *   deps: (store) => new FakeDependencies(),
    * });
    * ```
    *
-   * `store.environment`, `store.configuration` and `store.dependencies` are typed `unknown`.
-   * Declare typed getters once, in your base action:
-   *
-   * ```ts
-   * abstract class Action extends KissAction<State> {
-   *   get env() { return this.store.environment as Environment; }
-   *   get config() { return this.store.configuration as Config; }
-   *   get deps() { return this.store.dependencies as Dependencies; }
-   * }
-   * ```
+   * Use `createStore<State, Dependencies, Environment, Config>` to type all three values.
+   * Each type after `State` defaults to `unknown`. Specify the types on `KissAction` once
+   * in a base class or directly in an individual class. For function actions, pass
+   * the types to `configureActions` once.
    *
    * `store.shutdown()` disposes the dependencies, if they have a `[Symbol.asyncDispose]()`,
    * `[Symbol.dispose]()` or `dispose()` method. They are disposed after the props, and before
    * the configuration. `reset` keeps them, since they belong to the app, and not to the user.
    */
-  dependencies?: (store: Store<St>) => unknown;
+  deps?: (store: Store<St, unknown, Env, Config>) => Deps;
 
   /**
    * Kiss calls this function automatically when actions throw `UserException`s, so that
@@ -350,7 +352,7 @@ interface ConstructorParams<St> {
     error: any,
     originalError: any,
     action: KissAction<St> | null,
-    store: Store<St>,
+    store: Store<St, Deps, Env, Config>,
   }): any;
 
   /**
@@ -556,15 +558,17 @@ export type AppSignalSource = (set: (value: boolean) => void) => (() => void) | 
  *
  * You can create a store with `const store = createStore()` or `const store = new Store()`.
  */
-export function createStore<St>(params: ConstructorParams<St>): Store<St> {
-  return new Store<St>(params);
+export function createStore<St, Deps = unknown, Env = unknown, Config = unknown>(
+  params: ConstructorParams<St, Deps, Env, Config>,
+): Store<St, Deps, Env, Config> {
+  return new Store<St, Deps, Env, Config>(params);
 }
 
 // The store implements the TC39 explicit resource management protocol, so that tests can
 // write `await using store = createStore(...)`. The methods are declared here, and added to the
 // prototype at the end of this file, only if the runtime has the symbols (older ones don't).
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export interface Store<St> {
+export interface Store<St, Deps = unknown, Env = unknown, Config = unknown> {
   /** Same as `shutdown()`, without waiting for the async disposals. For `using store = ...`. */
   [Symbol.dispose](): void;
 
@@ -803,7 +807,7 @@ const _noSource: AppSignalSource = () => {};
  * You can create a store with `const store = createStore()` or `const store = new Store()`.
  */
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export class Store<St> {
+export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
 
   // Note: The lifecycle methods of the actions (like `before`, `reduce` and `after`) are
   // protected, so that only the store calls them, when the action is dispatched. The store
@@ -1298,9 +1302,9 @@ export class Store<St> {
 
   // The environment, the configuration and the dependencies (see `ConstructorParams`). The
   // last two are created by factories, in the constructor.
-  private readonly _environment: unknown;
-  private readonly _configuration: unknown;
-  private readonly _dependencies: unknown;
+  private readonly _environment: Env;
+  private readonly _configuration: Config;
+  private readonly _dependencies: Deps;
 
   private readonly _processPersistence: ProcessPersistence<St> | null;
   private _dispatchCount = 0;
@@ -1321,7 +1325,7 @@ export class Store<St> {
   // store is ready (like the persistor's own `UpdateStateAction`).
   private _applyingServerSlice = false;
 
-  private readonly _errorObserver?: ConstructorParams<St>['errorObserver'];
+  private readonly _errorObserver?: StoreOptions<St, Deps, Env, Config>['errorObserver'];
   private readonly _actionObserver?: (action: KissAction<St>, dispatchCount: number, ini: boolean) => void;
   private readonly _stateObserver?: (action: KissAction<St>, prevState: St, newState: St, error: any, dispatchCount: number) => void;
 
@@ -1423,9 +1427,9 @@ export class Store<St> {
 
   constructor({
                 initialState,
-                environment,
-                configuration,
-                dependencies,
+                env,
+                config,
+                deps,
                 showUserException,
                 persistor,
                 mergeServerState,
@@ -1437,7 +1441,7 @@ export class Store<St> {
                 focusSource,
                 onlineSource,
                 server,
-              }: ConstructorParams<St>
+              }: ConstructorParams<St, Deps, Env, Config>
   ) {
     this._isServer = (server === true);
     if (this._isServer && persistor !== undefined)
@@ -1453,7 +1457,7 @@ export class Store<St> {
     this._online = new AppSignal(this._isServer ? _noSource : (onlineSource ?? defaultOnlineSource), this._onlineListeners,
       (error) => this._reportDisposeError(error, 'Stopping the online source threw an error'));
     this._initialState = initialState;
-    this._environment = environment;
+    this._environment = env as Env;
     this._showUserException = showUserException || this._defaultShowUserException;
     this._mergeServerStateFn = mergeServerState;
     this._processPersistence = (persistor === undefined) ? null : new ProcessPersistence(persistor, initialState);
@@ -1470,8 +1474,8 @@ export class Store<St> {
     // The configuration is created first, so that the dependencies factory can read it. Both
     // are created before the persisted state is read, since the `errorObserver` may read them.
     // If a factory throws, the store creation fails.
-    this._configuration = configuration?.(this);
-    this._dependencies = dependencies?.(this);
+    this._configuration = config?.(this) as Config;
+    this._dependencies = deps?.(this) as Deps;
 
     if (this._processPersistence != null) {
       this._processPersistence.onError =
@@ -3811,50 +3815,44 @@ export class Store<St> {
 
   /**
    * The environment the app is running in (production, staging, testing, etc), as given to the
-   * store constructor, or `undefined`. It never changes while the app runs. Typed `unknown`:
-   * declare a typed getter in your base action, like
-   * `get env() { return this.store.environment as Environment; }`. In components, use
-   * `useEnvironment()`.
+   * store constructor, or `undefined`. Read it with `this.env` in actions and `useEnv()` in components.
    *
-   * See also: `configuration` and `dependencies`. And `setProp`, for the values that may
+   * See also: `config` and `deps`. And `setProp`, for the values that may
    * change while the app runs.
    */
-  get environment(): unknown {
+  get env(): Env {
     return this._environment;
   }
 
   /**
    * The configuration of the app (feature flags and other configuration values), created by
-   * the `configuration` factory given to the store constructor, or `undefined`. It's meant to
-   * be immutable. Typed `unknown`: declare a typed getter in your base action, like
-   * `get config() { return this.store.configuration as Config; }`. In components, use
-   * `useConfiguration()`.
+   * the `config` factory given to the store constructor, or `undefined`. It's meant to
+   * be immutable.
+   * Read it with `this.config` in actions and `useConfig()` in components.
    *
    * `store.shutdown()` disposes it, if it has a `[Symbol.asyncDispose]()`, `[Symbol.dispose]()`
    * or `dispose()` method. `reset` keeps it.
    *
-   * See also: `environment` and `dependencies`.
+   * See also: `env` and `deps`.
    */
-  get configuration(): unknown {
+  get config(): Config {
     return this._configuration;
   }
 
   /**
    * The dependencies of the app (services, repositories, API clients, etc), created by the
-   * `dependencies` factory given to the store constructor, or `undefined`. They belong to the
-   * store: each test creates its own store with its own dependencies. Typed `unknown`: declare
-   * a typed getter in your base action, like
-   * `get deps() { return this.store.dependencies as Dependencies; }`. Components should
-   * usually not need them.
+   * `deps` factory given to the store constructor, or `undefined`. They belong to the
+   * store: each test creates its own store with its own dependencies.
+   * Read them with `this.deps` in actions and `useDeps()` in components.
    *
    * `store.shutdown()` disposes them, if they have a `[Symbol.asyncDispose]()`,
    * `[Symbol.dispose]()` or `dispose()` method. `reset` keeps them, since they belong to the
    * app, and not to the user.
    *
-   * See also: `environment` and `configuration`. And `mocks`, which mocks actions, while the
+   * See also: `env` and `config`. And `mocks`, which mocks actions, while the
    * dependencies mock services.
    */
-  get dependencies(): unknown {
+  get deps(): Deps {
     return this._dependencies;
   }
 

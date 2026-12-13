@@ -25,8 +25,8 @@ Bdd(feature)
     visit(source);
     const types = new Map([
       ['doubled', 'number'], ['original', 'Increment'], ['originalLoad', 'Load'], ['originalGeneric', 'Increment'],
-      ['wait', 'Promise<KissAction<State>>'], ['nullableWait', 'Promise<KissAction<State> | null>'],
-      ['ownWait', 'Promise<KissAction<State>>'], ['ownNullableWait', 'Promise<KissAction<State> | null>'],
+      ['wait', 'Promise<KissAction<State, unknown, unknown, unknown>>'], ['nullableWait', 'Promise<KissAction<State, unknown, unknown, unknown> | null>'],
+      ['ownWait', 'Promise<KissAction<State, unknown, unknown, unknown>>'], ['ownNullableWait', 'Promise<KissAction<State, unknown, unknown, unknown> | null>'],
       ['status', 'boolean'],
     ]);
     for (const [name, expected] of types) {

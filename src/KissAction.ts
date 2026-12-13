@@ -104,13 +104,18 @@ export enum Poll {
  * Base type for dispatched actions. Extend this class to declare a class action, or use
  * `configureActions` or `createAction` to create a function action with the same lifecycle.
  *
+ * For typed access to `this.deps`, `this.env` and `this.config`, extend
+ * `KissAction<State, Dependencies, Environment, Config>`. Specify the types once on
+ * a shared base action or directly on an individual class. For function actions,
+ * pass the same types to `configureActions`.
+ *
  * The lifecycle methods (like `reduce`, `before`, `after` and `wrapError`, and the other
  * methods you override to configure the action) are `protected`, since only Kiss should call
  * them, when the action is dispatched. To run an action, dispatch it. Note your overrides may
  * also be declared `protected`. If they're not, TypeScript makes them public, but the
  * `lifecycle-method-call` rule of the Kiss ESLint plugin still reports calling them.
  */
-export abstract class KissAction<St> {
+export abstract class KissAction<St, Deps = unknown, Env = unknown, Config = unknown> {
 
   get attempts(): number {
     return this._retry.attempts;
@@ -371,7 +376,7 @@ export abstract class KissAction<St> {
    */
   declare checkInternet?: CheckInternetOptions;
 
-  private _store: Store<St> | null = null;
+  private _store: Store<St, Deps, Env, Config> | null = null;
   private _resolve: ((value: ActionStatus) => void) | null = null;
   private _reject: ((error: any) => void) | null = null;
   private _status = new ActionStatus();
@@ -561,10 +566,25 @@ export abstract class KissAction<St> {
    * To dispatch an action inside the current action, you can simply write `this.dispatch()`
    * or `this.dispatchAndWait()`, which is the same as `this.store.dispatch()` etc.
    */
-  protected get store(): Store<St> {
+  protected get store(): Store<St, Deps, Env, Config> {
     if (this._store === null) throw new StoreException('Store not set in action');
     this._storeResetOrShutdownGuard.throwIfTriggered();
     return this._store;
+  }
+
+  /** Services supplied by the store's deps factory. */
+  protected get deps(): Deps {
+    return this.store.deps;
+  }
+
+  /** The environment selected when the store was created. */
+  protected get env(): Env {
+    return this.store.env;
+  }
+
+  /** Settings supplied by the store's config factory. */
+  protected get config(): Config {
+    return this.store.config;
   }
 
   /**
@@ -3860,7 +3880,7 @@ export abstract class KissAction<St> {
    * Sets the store and the initial state, so that the action can access them.
    * @internal
    */
-  _setStore(_store: Store<St>) {
+  _setStore(_store: Store<St, Deps, Env, Config>) {
     this._store = _store;
     this._initialState = _store.state;
   }
@@ -3869,7 +3889,7 @@ export abstract class KissAction<St> {
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     this._setStore(_store);
 
     if (this.retry) {

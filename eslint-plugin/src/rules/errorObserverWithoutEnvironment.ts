@@ -3,13 +3,13 @@ import { createRule, isTestFile } from '../utils.js';
 import { findObjectProperty, storeOptions } from '../errors.js';
 
 /**
- * Reports a store created with an `errorObserver`, but no `environment`:
+ * Reports a store created with an `errorObserver`, but no `env`:
  *
  * ```ts
  * createStore<State>({
  *   initialState: State.initialState,
  *   errorObserver: ({ error, store }) => { ... },
- *   environment: Environment.production, // Without it: Warning
+ *   env: Environment.production, // Without it: Warning
  * });
  * ```
  *
@@ -23,12 +23,12 @@ export default createRule({
   meta: {
     type: 'suggestion',
     docs: {
-      description: 'Pass the `environment` to a store that has an `errorObserver`.',
+      description: 'Pass the `env` to a store that has an `errorObserver`.',
     },
     schema: [],
     messages: {
       withoutEnvironment:
-        'The store has an `errorObserver`, but no `environment`. Pass the `environment` too, so that the observer can ' +
+        'The store has an `errorObserver`, but no `env`. Pass the `env` too, so that the observer can ' +
         'handle the errors differently in production, staging and tests (for example, sending them to a monitoring ' +
         'service only in production).',
     },
@@ -42,7 +42,7 @@ export default createRule({
       if (!options) return;
       if (options.properties.some((property) => property.type === AST_NODE_TYPES.SpreadElement)) return;
       const errorObserver = findObjectProperty(options, 'errorObserver');
-      if (!errorObserver || findObjectProperty(options, 'environment')) return;
+      if (!errorObserver || findObjectProperty(options, 'env')) return;
       context.report({node: errorObserver.key, messageId: 'withoutEnvironment'});
     };
 

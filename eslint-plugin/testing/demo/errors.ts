@@ -255,7 +255,7 @@ abstract class MyPersistor extends Persistor<State> {
 
 const storeWithoutCause = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver: ({ error }) =>
     // kiss-for-react/user-exception-without-cause
     // (In the store's `errorObserver`)
@@ -319,7 +319,7 @@ class NetworkError extends Error {}
 
 const storeWithThrow = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver: ({ error }) => {
     // kiss-for-react/throw-in-error-observer
     // (Kiss uses it like a returned error, but returning it makes clear that it replaces the error)
@@ -331,7 +331,7 @@ const storeWithThrow = createStore<State>({
 
 const storeWithMethod = new Store<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver({ error }) {
     // kiss-for-react/throw-in-error-observer
     // (A method, in `new Store`)
@@ -351,13 +351,13 @@ function errorObserver({ error }: { error: any }) {
 
 const storeWithFunction = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver,
 });
 
 const storeWithReturnType = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver: ({ error }): UserException => {
     if (error instanceof UserException) return error;
     // kiss-for-react/throw-in-error-observer
@@ -368,7 +368,7 @@ const storeWithReturnType = createStore<State>({
 
 const storeWithTry = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver: ({ error }) => {
     try {
       if (error === null) throw new Error('No error'); // OK: caught below.
@@ -391,15 +391,15 @@ const storeWithTry = createStore<State>({
 const storeWithoutEnvironment = createStore<State>({
   initialState: State.initialState,
   // kiss-for-react/error-observer-without-environment
-  // (Pass the `environment` too, so the observer can handle errors differently in production and in tests)
+  // (Pass the `env` too, so the observer can handle errors differently in production and in tests)
   errorObserver: ({ error }) => error,
 });
 
 const storeWithEnvironment = createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production, // OK: the observer can read `store.environment`.
+  env: Environment.production, // OK: the observer can read `store.env`.
   errorObserver: ({ error, store }) => {
-    if (store.environment === Environment.production) console.log('Sent to the monitoring service:', error);
+    if (store.env === Environment.production) console.log('Sent to the monitoring service:', error);
     return error;
   },
 });

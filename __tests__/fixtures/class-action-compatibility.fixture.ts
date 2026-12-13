@@ -1,5 +1,5 @@
 // Existing class syntax: no configureActions, createAction, or new return annotations.
-import {KissAction, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
+import {createStore, KissAction, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
   useClearExceptionFor, useSuspense, useStore} from '../../src';
 
 export type State = {count: number};
@@ -88,3 +88,30 @@ store.mocks.add(Increment, original => new Increment(original.missing));
 base.reduce();
 // @ts-expect-error A timeout callback still makes the wait result nullable.
 const nonNullable: Promise<KissAction<State>> = nullableWait;
+
+// The state alone remains enough. Supplying more types makes their values required.
+type Services = {load: () => number};
+type Env = 'test' | 'production';
+type Config = {debug: boolean};
+const initialState = {count: 0};
+const typed = createStore<State, Services, Env, Config>({
+  initialState,
+  env: 'test',
+  config: store => ({debug: store.env === 'test'}),
+  deps: store => ({load: () => store.config.debug ? 1 : 0}),
+});
+const partial: Store<State, Services> = typed;
+const simple: Store<State> = partial;
+const count: number = typed.deps.load();
+// @ts-expect-error Omitted generic arguments default to unknown.
+simple.deps.load();
+// @ts-expect-error Typed dependencies require a factory.
+createStore<State, Services>({initialState});
+// @ts-expect-error A factory must supply the promised service.
+createStore<State, Services>({initialState, deps: () => ({load: () => 'wrong'})});
+// @ts-expect-error A store with a typed environment must receive it.
+new Store<State, unknown, Env>({initialState});
+// @ts-expect-error The configuration factory cannot be omitted when Config is required.
+createStore<State, unknown, unknown, Config>({initialState});
+// @ts-expect-error The configuration factory cannot use services before they exist.
+createStore<State, Services, unknown, Config>({initialState, config: s => ({debug: s.deps.load() > 0}), deps: () => typed.deps});

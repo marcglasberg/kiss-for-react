@@ -218,7 +218,7 @@ Bdd(feature)
       initialState: 0,
       logger: null,
       errorObserver: (params) => { observed.push(params); return null; },
-      dependencies: () => ({ dispose() { events.push('dependency closed'); } }),
+      deps: () => ({ dispose() { events.push('dependency closed'); } }),
     });
     const failCleanup = new Deferred();
     store.setProp('resource', {}, {
@@ -322,7 +322,7 @@ function storeWithDependency(events: string[]): Store<number> {
   return new Store({
     initialState: 0,
     logger: null,
-    dependencies: () => ({
+    deps: () => ({
       dispose() { events.push('dependency closed'); },
     }),
   });
@@ -358,7 +358,7 @@ function resourceStore() {
   const store = new Store({
     initialState: 0,
     logger: null,
-    dependencies: () => ({
+    deps: () => ({
       dispose() { events.push('dependency closed'); },
     }),
   });

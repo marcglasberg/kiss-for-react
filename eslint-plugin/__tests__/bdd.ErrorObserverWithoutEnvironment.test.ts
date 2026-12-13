@@ -8,7 +8,7 @@ reporter(new FeatureFileReporter());
 const feature = new Feature('Lint: error-observer-without-environment');
 
 const message =
-  'The store has an `errorObserver`, but no `environment`. Pass the `environment` too, so that the observer can ' +
+  'The store has an `errorObserver`, but no `env`. Pass the `env` too, so that the observer can ' +
   'handle the errors differently in production, staging and tests (for example, sending them to a monitoring ' +
   'service only in production).';
 
@@ -29,15 +29,15 @@ Bdd(feature)
     const code = header + `
 export const store1 = createStore<State>({
   initialState: new State(0),
-  environment: Environment.production,
+  env: Environment.production,
   errorObserver: ({ error, store }) => {
-    if (store.environment === Environment.production) console.log(error);
+    if (store.env === Environment.production) console.log(error);
     return error;
   },
 });
-export const store2 = new Store<State>({ initialState: new State(0), errorObserver: observer, environment: Environment.testing });
+export const store2 = new Store<State>({ initialState: new State(0), errorObserver: observer, env: Environment.testing });
 export const store3 = createStore<State>({ initialState: new State(0) });
-export const store4 = createStore<State>({ initialState: new State(0), environment: Environment.testing });
+export const store4 = createStore<State>({ initialState: new State(0), env: Environment.testing });
 `;
     const result = lint(rule, code, {types: ctx.example.val('Type information') as boolean});
     expect(result.messages).toEqual([]);
@@ -93,7 +93,7 @@ Bdd(feature)
   .then('There are no warnings.')
   .run(async (_) => {
     const code = header + `
-const options = { initialState: new State(0), environment: Environment.production };
+const options = { initialState: new State(0), env: Environment.production };
 export const store = createStore<State>({ ...options, errorObserver: observer });
 `;
     const result = lint(rule, code);

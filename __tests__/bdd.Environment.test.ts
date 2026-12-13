@@ -4,13 +4,15 @@ import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-
 import React from 'react';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 import {
+  configureActions,
   createStore,
   KissAction,
   Persistor,
   Store,
   StoreProvider,
-  useConfiguration,
-  useEnvironment,
+  useConfig,
+  useDeps,
+  useEnv,
   useSelect,
 } from '../src';
 import { delayMillis } from '../src/utils';
@@ -64,20 +66,7 @@ class Dependencies {
   }
 }
 
-// The app's base action, with typed getters, as the docs recommend.
-abstract class Action extends KissAction<State> {
-  get env(): Environment {
-    return this.store.environment as Environment;
-  }
-
-  get deps(): Dependencies {
-    return this.store.dependencies as Dependencies;
-  }
-
-  get config(): Config {
-    return this.store.configuration as Config;
-  }
-}
+abstract class Action extends KissAction<State, Dependencies, Environment, Config> {}
 
 // Loads the user with the injected API client.
 class LoadUser extends Action {
@@ -175,17 +164,17 @@ Bdd(feature)
     const deps = new Dependencies();
 
     const store = newStore({
-      environment: Environment.production,
-      configuration: () => config,
-      dependencies: () => deps,
+      env: Environment.production,
+      config: () => config,
+      deps: () => deps,
     });
 
-    expect(store.environment).toBe(Environment.production);
-    expect(store.configuration).toBe(config);
-    expect(store.dependencies).toBe(deps);
+    expect(store.env).toBe(Environment.production);
+    expect(store.config).toBe(config);
+    expect(store.deps).toBe(deps);
 
-    expect(store.configuration).toBe(config);
-    expect(store.dependencies).toBe(deps);
+    expect(store.config).toBe(config);
+    expect(store.deps).toBe(deps);
   });
 
 Bdd(feature)
@@ -195,9 +184,9 @@ Bdd(feature)
   .then('They are all undefined.')
   .run(async (_) => {
     const store = newStore();
-    expect(store.environment).toBeUndefined();
-    expect(store.configuration).toBeUndefined();
-    expect(store.dependencies).toBeUndefined();
+    expect(store.env).toBeUndefined();
+    expect(store.config).toBeUndefined();
+    expect(store.deps).toBeUndefined();
   });
 
 Bdd(feature)
@@ -212,13 +201,13 @@ Bdd(feature)
 
     const store = newStore({
       initialState: new State('initial'),
-      environment: Environment.testing,
-      configuration: (store) => {
-        log.push(`config: env=${store.environment}, state=${store.state}, deps=${store.dependencies}`);
-        return new Config(store.environment === Environment.testing);
+      env: Environment.testing,
+      config: (store) => {
+        log.push(`config: env=${store.env}, state=${store.state}, deps=${store.deps}`);
+        return new Config(store.env === Environment.testing);
       },
-      dependencies: (store) => {
-        log.push(`deps: env=${store.environment}, config=${(store.configuration as Config).showAdminConsole}`);
+      deps: (store) => {
+        log.push(`deps: env=${store.env}, config=${(store.config as Config).showAdminConsole}`);
         return new Dependencies();
       },
     });
@@ -227,8 +216,8 @@ Bdd(feature)
       'config: env=testing, state=State(initial, 0), deps=undefined',
       'deps: env=testing, config=true',
     ]);
-    expect((store.configuration as Config).showAdminConsole).toBe(true);
-    expect(store.dependencies).toBeInstanceOf(Dependencies);
+    expect((store.config as Config).showAdminConsole).toBe(true);
+    expect(store.deps).toBeInstanceOf(Dependencies);
   });
 
 Bdd(feature)
@@ -238,8 +227,8 @@ Bdd(feature)
   .then('The error is thrown by the store creation.')
   .run(async (_) => {
     const error = new Error('No database');
-    expect(() => newStore({ dependencies: () => { throw error; } })).toThrow(error);
-    expect(() => newStore({ configuration: () => { throw error; } })).toThrow(error);
+    expect(() => newStore({ deps: () => { throw error; } })).toThrow(error);
+    expect(() => newStore({ config: () => { throw error; } })).toThrow(error);
   });
 
 Bdd(feature)
@@ -253,16 +242,16 @@ Bdd(feature)
 
     const store = newStore({
       persistor: new FailingPersistor(error),
-      dependencies: () => new Dependencies(),
+      deps: () => new Dependencies(),
       errorObserver: ({ store }) => {
-        observed.push(store.dependencies);
+        observed.push(store.deps);
         return null; // Swallows the error.
       },
     });
     await store.ready();
 
     expect(observed.length).toBe(1);
-    expect(observed[0]).toBe(store.dependencies);
+    expect(observed[0]).toBe(store.deps);
     expect(observed[0]).toBeInstanceOf(Dependencies);
   });
 
@@ -271,23 +260,60 @@ Bdd(feature)
 // ==========================================================================
 
 Bdd(feature)
-  .scenario('Actions read the environment, the dependencies and the configuration through the store, with typed getters in the base action.')
-  .given('A base action with typed getters for the environment, the dependencies and the configuration.')
+  .scenario('Actions read the environment, the dependencies and the configuration through the store, with types inherited from a base action.')
+  .given('A base action that specifies the types of the environment, the dependencies and the configuration.')
   .and('A store with an injected API client.')
   .when('An action that loads the user with the API client is dispatched.')
   .then('The action used the injected API client, and put the result in the state.')
   .run(async (_) => {
     const api = new FakeApi();
-    const store = newStore({
-      environment: Environment.testing,
-      configuration: () => new Config(true),
-      dependencies: () => new Dependencies(api),
+    const store = createStore<State, Dependencies, Environment, Config>({
+      initialState: new State('initial'),
+      env: Environment.testing,
+      config: store => new Config(store.env === Environment.testing),
+      deps: store => new Dependencies(store.config.showAdminConsole ? api : new FakeApi()),
     });
+
+    class CheckSettings extends Action {
+      reduce() {
+        return this.state.copy({ user: this.env, count: this.config.showAdminConsole ? 1 : 0 });
+      }
+    }
+    await store.dispatchAndWait(new CheckSettings());
+    expect(store.state.user).toBe(Environment.testing);
+    expect(store.state.count).toBe(1);
+    expect(store.deps.api).toBe(api);
 
     await store.dispatchAndWait(new LoadUser(42));
 
     expect(api.calls).toEqual([42]);
     expect(store.state.user).toBe('User 42');
+  });
+
+Bdd(feature)
+  .scenario('Class and function actions share the same services in one store.')
+  .given('A store with a user service and two actions that load users.')
+  .when('A class action and a function action each load a user.')
+  .then('The same service handles both requests and the state contains the last user.')
+  .run(async (_) => {
+    const store = new Store<State, Dependencies>({
+      initialState: new State('initial'),
+      deps: () => new Dependencies(),
+    });
+    const action = configureActions<State, Dependencies>();
+    const LoadNext = (id: number) => action({
+      type: LoadNext,
+      async reduce(): Promise<(state: State) => State> {
+        const user = await this.deps.api.loadUser(id);
+        return state => state.copy({ user });
+      },
+    });
+
+    await store.dispatchAndWait(new LoadUser(1));
+    await store.dispatchAndWait(LoadNext(2));
+
+    expect(store.deps.api.calls).toEqual([1, 2]);
+    expect(store.state.user).toBe('User 2');
   });
 
 Bdd(feature)
@@ -297,15 +323,15 @@ Bdd(feature)
   .then('The first store\'s fake recorded the calls, and the second store\'s fake recorded none.')
   .and('The dependencies of the two stores are different objects.')
   .run(async (_) => {
-    const store1 = newStore({ dependencies: () => new Dependencies() });
-    const store2 = newStore({ dependencies: () => new Dependencies() });
+    const store1 = newStore({ deps: () => new Dependencies() });
+    const store2 = newStore({ deps: () => new Dependencies() });
 
     await store1.dispatchAndWait(new LoadUser(1));
     await store1.dispatchAndWait(new LoadUser(2));
 
-    expect((store1.dependencies as Dependencies).api.calls).toEqual([1, 2]);
-    expect((store2.dependencies as Dependencies).api.calls).toEqual([]);
-    expect(store1.dependencies).not.toBe(store2.dependencies);
+    expect((store1.deps as Dependencies).api.calls).toEqual([1, 2]);
+    expect((store2.deps as Dependencies).api.calls).toEqual([]);
+    expect(store1.deps).not.toBe(store2.deps);
   });
 
 Bdd(feature)
@@ -317,12 +343,12 @@ Bdd(feature)
   .run(async (_) => {
     const monitoring: string[] = [];
     const errorObserver = ({ error, store }: { error: any, store: Store<State> }) => {
-      if (store.environment === Environment.production) monitoring.push(String(error));
+      if (store.env === Environment.production) monitoring.push(String(error));
       return null; // Swallows the error.
     };
 
-    const production = newStore({ environment: Environment.production, errorObserver });
-    const testing = newStore({ environment: Environment.testing, errorObserver });
+    const production = newStore({ env: Environment.production, errorObserver });
+    const testing = newStore({ env: Environment.testing, errorObserver });
 
     await production.dispatchAndWait(new Fail());
     expect(monitoring).toEqual(['Error: Failed']);
@@ -344,16 +370,16 @@ Bdd(feature)
     const deps = new Disposable();
     const config = new Disposable();
     const store = newStore({
-      environment: Environment.production,
-      configuration: () => config,
-      dependencies: () => deps,
+      env: Environment.production,
+      config: () => config,
+      deps: () => deps,
     });
 
     await store.reset({ initialState: new State('nobody'), resetAction: new NoOpResetAction() });
 
-    expect(store.environment).toBe(Environment.production);
-    expect(store.configuration).toBe(config);
-    expect(store.dependencies).toBe(deps);
+    expect(store.env).toBe(Environment.production);
+    expect(store.config).toBe(config);
+    expect(store.deps).toBe(deps);
     expect(deps.disposed).toBe(0);
     expect(config.disposed).toBe(0);
   });
@@ -373,16 +399,16 @@ Bdd(feature)
     const deps = new Disposable('dependencies', log);
     const config = new Disposable('configuration', log);
     const store = newStore({
-      configuration: () => config,
-      dependencies: () => deps,
+      config: () => config,
+      deps: () => deps,
     });
     store.setProp('socket', new Disposable('prop', log));
 
     await store.shutdown();
 
     expect(log).toEqual(['prop', 'dependencies', 'configuration']);
-    expect(store.dependencies).toBe(deps);
-    expect(store.configuration).toBe(config);
+    expect(store.deps).toBe(deps);
+    expect(store.config).toBe(config);
   });
 
 Bdd(feature)
@@ -401,7 +427,7 @@ Bdd(feature)
 
     const deps = create();
     const config = create();
-    const store = newStore({ configuration: () => config, dependencies: () => deps });
+    const store = newStore({ config: () => config, deps: () => deps });
 
     await store.shutdown();
 
@@ -423,16 +449,16 @@ Bdd(feature)
     const deps = { api: new FakeApi() };
     const config = { flag: true };
     const store = newStore({
-      configuration: () => config,
-      dependencies: () => deps,
+      config: () => config,
+      deps: () => deps,
       errorObserver: ({ error }) => { observed.push(error); return error; },
     });
 
     await expect(store.shutdown()).resolves.toBeUndefined();
 
     expect(observed).toEqual([]);
-    expect(store.dependencies).toBe(deps);
-    expect(store.configuration).toBe(config);
+    expect(store.deps).toBe(deps);
+    expect(store.config).toBe(config);
 
     // Also for a store without them.
     await expect(newStore().shutdown()).resolves.toBeUndefined();
@@ -457,8 +483,8 @@ Bdd(feature)
       : { dispose() { throw error; } };
 
     const store = newStore({
-      configuration: () => config,
-      dependencies: () => deps,
+      config: () => config,
+      deps: () => deps,
       errorObserver: (params) => { observed.push(params); return null; },
     });
 
@@ -478,7 +504,7 @@ Bdd(feature)
   .run(async (_) => {
     const deps = new Disposable();
     const config = new Disposable();
-    const store = newStore({ configuration: () => config, dependencies: () => deps });
+    const store = newStore({ config: () => config, deps: () => deps });
 
     await store.shutdown();
     await store.shutdown();
@@ -496,7 +522,7 @@ Bdd(feature)
     const deps = new AsyncDisposable();
 
     {
-      await using store = newStore({ dependencies: () => deps });
+      await using store = newStore({ deps: () => deps });
       await store.dispatchAndWait(new Increment());
       expect(deps.disposed).toBe(0);
     }
@@ -510,30 +536,32 @@ Bdd(feature)
 // ==========================================================================
 
 Bdd(feature)
-  .scenario('Components read the environment and the configuration with useEnvironment and useConfiguration.')
-  .given('A store with an environment and a configuration.')
-  .and('A component that shows them, using useEnvironment and useConfiguration.')
+  .scenario('Components read the environment, configuration and dependencies with useEnv, useConfig and useDeps.')
+  .given('A store with an environment, configuration and an API client.')
+  .and('A component that reads all three values.')
   .when('The component renders.')
-  .then('It shows the environment and the configuration of the store.')
+  .then('It shows the environment, the admin console setting and the number of API calls.')
   .run(async (_) => {
     const store = newStore({
-      environment: Environment.production,
-      configuration: () => new Config(true),
+      deps: () => new Dependencies(),
+      env: Environment.production,
+      config: () => new Config(true),
     });
 
     const Comp: React.FC = () => {
-      const env = useEnvironment<Environment>();
-      const config = useConfiguration<Config>();
-      return React.createElement('div', null, `${env}/${config.showAdminConsole}`);
+      const deps = useDeps<Dependencies>();
+      const env = useEnv<Environment>();
+      const config = useConfig<Config>();
+      return React.createElement('div', null, `${env}/${config.showAdminConsole}/${deps.api.calls.length}`);
     };
 
     const renderer = await render(store, Comp);
-    expect(text(renderer)).toBe('production/true');
+    expect(text(renderer)).toBe('production/true/0');
   });
 
 Bdd(feature)
-  .scenario('useEnvironment and useConfiguration do not re-render the component when the state changes.')
-  .given('A component that uses useEnvironment and useConfiguration, but not the state.')
+  .scenario('useEnv and useConfig do not re-render the component when the state changes.')
+  .given('A component that uses useEnv and useConfig, but not the state.')
   .when('The state changes, several times.')
   .then('The component does not render again.')
   .and('A component that also uses the state renders again, as usual.')
@@ -541,14 +569,14 @@ Bdd(feature)
   .example(val('StrictMode', true))
   .run(async (ctx) => {
     const strictMode = ctx.example.val('StrictMode') as boolean;
-    const store = newStore({ environment: Environment.testing, configuration: () => new Config() });
+    const store = newStore({ env: Environment.testing, config: () => new Config() });
     let envRenders = 0;
     let stateRenders = 0;
 
     const EnvComp: React.FC = () => {
       envRenders++;
-      useEnvironment();
-      useConfiguration();
+      useEnv();
+      useConfig();
       return null;
     };
 
@@ -578,17 +606,17 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('useEnvironment and useConfiguration must be used within a StoreProvider.')
-  .given('Components that use useEnvironment or useConfiguration, rendered without a StoreProvider.')
+  .scenario('useEnv and useConfig must be used within a StoreProvider.')
+  .given('Components that use useEnv or useConfig, rendered without a StoreProvider.')
   .when('The components render.')
   .then('They throw.')
   .run(async (_) => {
     const EnvComp: React.FC = () => {
-      useEnvironment();
+      useEnv();
       return null;
     };
     const ConfigComp: React.FC = () => {
-      useConfiguration();
+      useConfig();
       return null;
     };
 

@@ -19,7 +19,7 @@ export type AbstractActionType<Action> =
   | (abstract new (...args: never[]) => Action)
   | ((...args: never[]) => Action);
 
-type FunctionActionClass = new <St>() => KissAction<St>;
+type FunctionActionClass = new <St, Deps, Env, Config>() => KissAction<St, Deps, Env, Config>;
 const factories = new WeakMap<object, FunctionActionClass>();
 
 // Cache class identity per factory. Queries can create this identity before any instance
@@ -28,7 +28,7 @@ export function functionActionClass(factory: (...args: never[]) => unknown): Fun
   let constructor = factories.get(factory);
   if (!constructor) {
     // Define lazily: KissAction also imports the resolver for its wait methods.
-    class FunctionAction<St> extends KissAction<St> {
+    class FunctionAction<St, Deps, Env, Config> extends KissAction<St, Deps, Env, Config> {
       protected reduce(): null { return null; }
       toString(): string { return `${this.constructor.name}()`; }
     }

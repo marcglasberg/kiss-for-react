@@ -830,41 +830,44 @@ export function useIsOnline(): boolean {
 
 /**
  * Returns the environment of the store (production, staging, testing, etc), given to
- * `createStore` as `environment`, or `undefined`. For example, to show a debug banner:
+ * `createStore` as `env`, or `undefined`. For example, to show a debug banner:
  *
  * ```ts
- * const env = useEnvironment<Environment>();
+ * const env = useEnv<Environment>();
  * if (env !== Environment.production) return <DebugBanner />;
  * ```
  *
  * Give it the type of the environment, as above. It never re-renders the component, since
  * the environment doesn't change while the app runs.
  *
- * See also: `useConfiguration`. There is no hook for the dependencies, since components
- * should usually not need them. In actions, read them with `this.store.environment`,
- * `this.store.configuration` and `this.store.dependencies`.
+ * See also: `useConfig` and `useDeps`.
  */
-export function useEnvironment<E = unknown>(): E {
-  return useStoreFromContext<any>().environment as E;
+export function useEnv<E = unknown>(): E {
+  return useStoreFromContext<any>().env as E;
 }
 
 /**
  * Returns the configuration of the store (feature flags and other configuration values),
- * created by the `configuration` factory given to `createStore`, or `undefined`. For
+ * created by the `config` factory given to `createStore`, or `undefined`. For
  * example, to hide a feature behind a flag:
  *
  * ```ts
- * const config = useConfiguration<Config>();
+ * const config = useConfig<Config>();
  * if (config.showAdminConsole) return <AdminConsole />;
  * ```
  *
  * Give it the type of the configuration, as above. It never re-renders the component, since
  * the configuration doesn't change while the app runs.
  *
- * See also: `useEnvironment`.
+ * See also: `useEnv`.
  */
-export function useConfiguration<C = unknown>(): C {
-  return useStoreFromContext<any>().configuration as C;
+export function useConfig<C = unknown>(): C {
+  return useStoreFromContext<any>().config as C;
+}
+
+/** Returns the dependencies of the current store without subscribing to state changes. */
+export function useDeps<D = unknown>(): D {
+  return useStoreFromContext<any>().deps as D;
 }
 
 /**

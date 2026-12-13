@@ -6,53 +6,21 @@ import { kissObjectKind } from '../storeUsage.js';
 
 type CastNode = TSESTree.TSAsExpression | TSESTree.TSTypeAssertion;
 
-/** The store members, and the name of the typed getter the message suggests for each. */
-const GETTERS: Record<string, string> = {
-  environment: 'env',
-  dependencies: 'deps',
-  configuration: 'config',
-};
+const storeMembers = new Set(['env', 'deps', 'config']);
 
-/**
- * Reports a cast of `store.environment`, `store.dependencies` or `store.configuration` inside
- * an action. They are typed `unknown`, and the docs recommend declaring a typed getter for
- * each one, once, in the base action:
- *
- * ```ts
- * abstract class Action extends KissAction<State> {
- *   get deps() { return this.store.dependencies as Dependencies; }
- * }
- *
- * class LoadUser extends Action {
- *   async reduce() {
- *     const user = await (this.store.dependencies as Dependencies).loadUser(); // Warning
- *     const user = await this.deps.loadUser();                                 // OK
- *     ...
- *   }
- * }
- * ```
- *
- * A chain of casts (`as unknown as Dependencies`) is reported once, on the whole chain. The
- * store is `this.store`, or, with type information, any expression of type `Store`. Casts in
- * abstract classes (like the base action) are not reported, nor casts outside actions, nor
- * casts in tests, whose actions may not extend the base action.
- *
- * No quick fix: the getter has to be declared in the base action.
- */
+// Report only the outer cast. Abstract actions may provide typed getters of their own.
 export default createRule({
   name: 'dependencies-cast-in-action',
   meta: {
     type: 'suggestion',
     docs: {
-      description: 'Use a typed getter of the base action, instead of casting `store.environment`, `store.dependencies` or `store.configuration` in actions.',
+      description: 'Use typed action members to access store services and settings.',
     },
     schema: [],
     messages: {
-      cast:
-        '`store.{{name}}` is cast here. Declare a typed getter once, in your base action, like ' +
-        '`get {{getter}}() { return this.store.{{name}} as {{type}}; }`, and use `this.{{getter}}` in all your actions.',
-      functionCast:
-        '`store.{{name}}` is cast here. Put the typed dependency access in an ordinary shared helper and call it from your function actions.',
+      cast: 'Use `this.{{name}}` without a cast. Specify the types on `KissAction` once in your base action ' +
+        'or directly in this action.',
+      functionCast: 'Use `this.{{name}}` without a cast. Specify the types once with `configureActions`.',
     },
   },
   defaultOptions: [],
@@ -68,7 +36,7 @@ export default createRule({
       if (member.type !== AST_NODE_TYPES.MemberExpression || member.computed ||
         member.property.type !== AST_NODE_TYPES.Identifier) return;
       const name = member.property.name;
-      if (!(name in GETTERS)) return;
+      if (!storeMembers.has(name)) return;
       if (kissObjectKind(member.object, context, typeInfo) !== 'store') return;
 
       const classNode = enclosingAction(node, context, typeInfo);
@@ -77,7 +45,7 @@ export default createRule({
       context.report({
         node,
         messageId: classNode.type === AST_NODE_TYPES.ObjectExpression ? 'functionCast' : 'cast',
-        data: {name, getter: GETTERS[name], type: context.sourceCode.getText(node.typeAnnotation)},
+        data: {name},
       });
     };
 

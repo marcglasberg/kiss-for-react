@@ -137,8 +137,8 @@ Bdd(feature)
       expect(result.typeOf('this.quantity')).toBe('number');
       expect(result.typeOf('this.userId')).toBe('string');
       expect(result.typeOf('this.amount')).toBe('number');
-      expect(result.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State>');
-      expect(result.typeOf('Sum')).toBe('(...amounts: number[]) => KissAction<State>');
+      expect(result.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State, unknown, unknown, unknown>');
+      expect(result.typeOf('Sum')).toBe('(...amounts: number[]) => KissAction<State, unknown, unknown, unknown>');
       const receivers = result.nodes.filter(node => node.kind === ts.SyntaxKind.ThisKeyword);
       expect(receivers.length).toBeGreaterThan(20);
       for (const receiver of receivers) expect(result.checker.getTypeAtLocation(receiver).flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)).toBe(0);
@@ -158,9 +158,9 @@ Bdd(feature)
       const output = new Map<string, string>();
       result.program.emit(undefined, (name, content) => output.set(normalize(name), content));
       const definition = [...output].find(([name]) => name.endsWith('/src/createAction.d.ts'))?.[1];
-      expect(definition).toContain('function configureActions<St>()');
-      expect(definition).toContain('function createAction<St, Members>');
-      expect(definition).toContain('ThisType<Members & ActionTools<St>>');
+      expect(definition).toContain('function configureActions<St, Deps = unknown, Env = unknown, Config = unknown>()');
+      expect(definition).toContain('function createAction<St, Members, Deps = unknown, Env = unknown, Config = unknown>');
+      expect(definition).toContain('ThisType<Members & ActionTools<St, Deps, Env, Config>>');
     }
   });
 
@@ -189,8 +189,8 @@ Bdd(feature)
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
     expect(result.typeOf('classInstance')).toBe('Existing');
-    expect(result.typeOf('functionInstance')).toBe('KissAction<State>');
-    for (const name of ['state', 'dispatch', 'initialState', '_store', '_injectStore']) {
+    expect(result.typeOf('functionInstance')).toBe('KissAction<State, unknown, unknown, unknown>');
+    for (const name of ['state', 'dispatch', 'initialState', 'deps', 'env', 'config', '_store', '_injectStore']) {
       const invalid = compile(source + `
         createAction({type: Increment, reduce(): State {return {count:0};}, ${name}: 1});
       `);
@@ -212,7 +212,7 @@ Bdd(feature)
     expect(valid.typeOf('this.meuMetodo')).toBe('(multiplier?: number) => number');
     expect(valid.typeOf('this.amount')).toBe('number');
     expect(valid.typeOf('this.quantity')).toBe('number');
-    expect(valid.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State>');
+    expect(valid.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State, unknown, unknown, unknown>');
     for (const annotation of [
       'abortReduce(state): boolean',
       'shouldRetry(error, attempt): boolean',
@@ -249,8 +249,8 @@ Bdd(feature)
     expect(result.typeOf("this.prop<number>('cached')")).toBe('number | undefined');
     expect(result.typeOf('this.values')).toBe('number[]');
     expect(result.typeOf('this.total()')).toBe('number');
-    expect(result.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State>');
-    expect(result.typeOf('Sum')).toBe('(...amounts: number[]) => KissAction<State>');
+    expect(result.typeOf('Increment')).toBe('(userId: string, amount?: number) => KissAction<State, unknown, unknown, unknown>');
+    expect(result.typeOf('Sum')).toBe('(...amounts: number[]) => KissAction<State, unknown, unknown, unknown>');
     expect(result.typeOf('completed')).toBe('boolean');
 
     const receivers = result.nodes.filter(node => node.kind === ts.SyntaxKind.ThisKeyword);
@@ -417,8 +417,8 @@ Bdd(feature)
     `);
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
-    expect(result.typeOf('nonNullableWait')).toBe('Promise<KissAction<State>>');
-    expect(result.typeOf('nullableWait')).toBe('Promise<KissAction<State> | null>');
+    expect(result.typeOf('nonNullableWait')).toBe('Promise<KissAction<State, unknown, unknown, unknown>>');
+    expect(result.typeOf('nullableWait')).toBe('Promise<KissAction<State, unknown, unknown, unknown> | null>');
     expectRejected(source);
   });
 
@@ -492,7 +492,7 @@ Bdd(feature)
     const annotated = compile(source.replace('reduce() {', 'reduce(): State {'));
     expect(annotated.diagnostics).toEqual([]);
     expect(annotated.typeOf('this.meuMetodo')).toBe('() => number');
-    expect(annotated.typeOf('Increment')).toBe('(amount: number) => KissAction<State>');
+    expect(annotated.typeOf('Increment')).toBe('(amount: number) => KissAction<State, unknown, unknown, unknown>');
   });
 
 Bdd(feature)
@@ -527,7 +527,7 @@ Bdd(feature)
     expect(emitted.emitSkipped).toBe(false);
     expect(emitted.diagnostics).toEqual([]);
     const declaration = output.get(publishedDirectory + 'createAction.d.ts');
-    expect(declaration).toContain('ThisType<Members & ActionTools<St>>');
+    expect(declaration).toContain('ThisType<Members & ActionTools<St, Deps, Env, Config>>');
     expect(declaration).toContain("KissAction<St>['shouldRetry']");
     expect(output.has(publishedDirectory + 'index.d.ts')).toBe(true);
     for (const source of [actions, directActions(actions)]) {

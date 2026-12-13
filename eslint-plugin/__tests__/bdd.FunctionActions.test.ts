@@ -106,19 +106,20 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Dependency diagnostics for function actions recommend shared functions instead of a base class.')
+  .scenario('Dependency diagnostics for function actions recommend configureActions.')
   .given('A function action that casts the store dependencies inside its reducer.')
   .when('The dependency rule checks that function definition.')
-  .then('The diagnostic recommends an ordinary shared helper and does not require inheritance.')
+  .then('The diagnostic recommends configureActions.')
   .run(async () => {
     const code = setup + `const Add = () => createAction({type:Add, reduce(): State {
-      const deps = this.store.dependencies as {amount:number}; return {count:deps.amount};
+      const deps = this.store.deps as {amount:number}; return {count:deps.amount};
     }});`;
     for (const types of [false, true]) {
       const result = lint('dependencies-cast-in-action', code, {types});
       expect(result.typeErrors).toEqual([]);
       expect(result.messages.map(message => message.messageId)).toEqual(['functionCast']);
-      expect(result.messages[0].message).not.toContain('base action');
+      expect(result.messages[0].message).toBe(
+        'Use `this.deps` without a cast. Specify the types once with `configureActions`.');
       expect(result.messages[0].suggestions).toEqual([]);
     }
   });

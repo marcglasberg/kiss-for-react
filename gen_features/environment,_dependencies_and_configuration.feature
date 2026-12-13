@@ -28,11 +28,16 @@ Feature: Environment, dependencies and configuration
     When The store is created, and the persistor fails.
     Then The errorObserver gets the error, and can read the dependencies from the store.
 
-  Scenario: Actions read the environment, the dependencies and the configuration through the store, with typed getters in the base action.
-    Given A base action with typed getters for the environment, the dependencies and the configuration.
+  Scenario: Actions read the environment, the dependencies and the configuration through the store, with types inherited from a base action.
+    Given A base action that specifies the types of the environment, the dependencies and the configuration.
     And A store with an injected API client.
     When An action that loads the user with the API client is dispatched.
     Then The action used the injected API client, and put the result in the state.
+
+  Scenario: Class and function actions share the same services in one store.
+    Given A store with a user service and two actions that load users.
+    When A class action and a function action each load a user.
+    Then The same service handles both requests and the state contains the last user.
 
   Scenario: Each store has its own dependencies, so a fake with internal state does not leak from one test to the next.
     Given Two stores, each created with its own fake API client.
@@ -93,14 +98,14 @@ Feature: Environment, dependencies and configuration
     When The block ends.
     Then The dependencies are disposed, and their async disposal has finished.
 
-  Scenario: Components read the environment and the configuration with useEnvironment and useConfiguration.
-    Given A store with an environment and a configuration.
-    And A component that shows them, using useEnvironment and useConfiguration.
+  Scenario: Components read the environment, configuration and dependencies with useEnv, useConfig and useDeps.
+    Given A store with an environment, configuration and an API client.
+    And A component that reads all three values.
     When The component renders.
-    Then It shows the environment and the configuration of the store.
+    Then It shows the environment, the admin console setting and the number of API calls.
 
-  Scenario Outline: useEnvironment and useConfiguration do not re-render the component when the state changes.
-    Given A component that uses useEnvironment and useConfiguration, but not the state.
+  Scenario Outline: useEnv and useConfig do not re-render the component when the state changes.
+    Given A component that uses useEnv and useConfig, but not the state.
     When The state changes, several times.
     Then The component does not render again.
     And A component that also uses the state renders again, as usual.
@@ -109,7 +114,7 @@ Feature: Environment, dependencies and configuration
       | false      |
       | true       |
 
-  Scenario: useEnvironment and useConfiguration must be used within a StoreProvider.
-    Given Components that use useEnvironment or useConfiguration, rendered without a StoreProvider.
+  Scenario: useEnv and useConfig must be used within a StoreProvider.
+    Given Components that use useEnv or useConfig, rendered without a StoreProvider.
     When The components render.
     Then They throw.

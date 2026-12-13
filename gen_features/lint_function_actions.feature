@@ -25,10 +25,10 @@ Feature: Lint function actions
     When The Kiss rule checks those definitions and equivalent classes.
     Then Function action inference risks have Kiss diagnostics and class actions remain unaffected.
 
-  Scenario: Dependency diagnostics for function actions recommend shared functions instead of a base class.
+  Scenario: Dependency diagnostics for function actions recommend configureActions.
     Given A function action that casts the store dependencies inside its reducer.
     When The dependency rule checks that function definition.
-    Then The diagnostic recommends an ordinary shared helper and does not require inheritance.
+    Then The diagnostic recommends configureActions.
 
   Scenario: Factory return warnings follow the creator used by each factory.
     Given Direct and configured creators in one file, including aliases and ordinary functions.

@@ -343,14 +343,13 @@ export class LoadTodosAction extends KissAction<State> {
 ```
 
 Later, we'll see how to provide services through the store's dependencies
-and access them with `this.deps` in a base `Action` class.
-A service can fetch and convert the data, which simplifies the action to:
+and access them with `this.deps`:
 
 ```tsx
-export class LoadTodosAction extends Action {
+export class LoadTodosAction extends KissAction<State, Dependencies> {  
 
-  async reduce() {    
-    const todos = await this.deps.loadTodos(); // todos is TodoItem[]
+  async reduce() {
+    const todos = await this.deps.loadTodos(); // Here!
     return (state: State) => state.copy({ todos });
   }
 }
@@ -370,10 +369,10 @@ If you throw a `UserException` (a type provided by Kiss), a dialog or another UI
 opens automatically and shows the error message to the user.
 
 ```tsx
-export class LoadNameAction extends KissAction<State> {
+export class LoadNameAction extends KissAction<State, Dependencies> {
 
   async reduce() {
-    const response = await fetch('/api/user');
+    const response = await this.deps.fetch('/api/user');
     if (!response.ok) throw new UserException('Failed to load.'); // Here!
     const user: { name: string } = await response.json();
 
@@ -419,7 +418,7 @@ spinner only while that item is being saved. The action and the hooks use the sa
 
 ```tsx
 // Action
-export class SaveItemAction extends Action {
+export class SaveItemAction extends KissAction<State, Dependencies> {
   constructor(readonly todoItem: TodoItem) { super(); }
 
   // Here we set the scope key!
@@ -558,12 +557,12 @@ class State {
 }
 
 // Dispatch this action to scroll the list to the top
-export class ScrollToTopAction extends Action {
+export class ScrollToTopAction extends KissAction<State> {
   reduce() { return this.state.copy({ scrollToTopEvt: new Evt() }); }
 }
 
 // Dispatch this action to change the text in an input
-export class ChangeTextAction extends Action {
+export class ChangeTextAction extends KissAction<State, Dependencies> {
   async reduce() {
     const text = await this.deps.fetchText();
     return (state: State) => state.copy({ changeTextEvt: new Evt(text) });
@@ -629,7 +628,7 @@ export class BuyAndSellAction extends KissAction<State> {
 You can also use `waitCondition` to wait until the `state` meets a condition:
 
 ```tsx
-export class SellForPriceAction extends KissAction<State> {
+export class SellForPriceAction extends KissAction<State, Dependencies> {
   constructor(readonly stock: string, readonly price: number) { super(); }
 
   async reduce() {
@@ -641,7 +640,7 @@ export class SellForPriceAction extends KissAction<State> {
     );
 
     // Only then post the sell order to the backend
-    let amount = await postSellOrder(this.stock);
+    const amount = await this.deps.postSellOrder(this.stock);
 
     return (state: State) =>
       state.copy({
@@ -744,12 +743,12 @@ that not every keystroke triggers a server request. Instead, the action waits un
 user stops typing for a short time before running.
 
 ```tsx
-export class SearchTextAction extends KissAction<State> {
+export class SearchTextAction extends KissAction<State, Dependencies> {
   constructor(readonly searchTerm: string) { super(); }
   debounce = 300; // Milliseconds
 
   async reduce()  {
-    let result = await loadJson('https://example.com/?q=', this.searchTerm);
+    const result = await this.deps.search(this.searchTerm);
     return (state: State) => state.copy({searchResult: result});
   }
 }
@@ -767,13 +766,16 @@ to your action definition.
 You can optionally pass the action's `abortSignal` to `fetch` to cancel requests:
 
 ```tsx
-export class LoadTabAction extends KissAction<State> {
+export class LoadTabAction extends KissAction<State, Dependencies> {
   constructor(readonly tab: string) { super(); }
   ignoreOld = true; // Here!
 
   async reduce() {
-    let response = await fetch(`/api/items?tab=${this.tab}`, {signal: this.abortSignal});
-    let items = await response.json();
+    const response = await this.deps.fetch(`/api/items?tab=${this.tab}`, {
+      signal: this.abortSignal,
+    });
+    if (!response.ok) throw new UserException('Failed to load items.');
+    const items = await response.json();
     return (state: State) => state.copy({items});
   }
 }
@@ -810,11 +812,11 @@ it again during that period, the new dispatch is aborted. After the period ends,
 dispatch runs, and starts a new period.
 
 ```tsx
-export class LoadPricesAction extends KissAction<State> {
+export class LoadPricesAction extends KissAction<State, Dependencies> {
   throttle = 5000;  // Milliseconds
 
   async reduce()  {
-    let result = await loadJson('https://example.com/prices');
+    const result = await this.deps.loadPrices();
     return (state: State) => state.copy({prices: result});
   }
 }
@@ -830,11 +832,11 @@ and dispatching it again during that period is aborted. After the period ends,
 the data is stale, and the next dispatch runs and starts a new period.
 
 ```tsx
-export class LoadPricesAction extends KissAction<State> {
+export class LoadPricesAction extends KissAction<State, Dependencies> {
   fresh = 5000;  // Milliseconds
 
   async reduce()  {
-    let result = await loadJson('https://example.com/prices');
+    const result = await this.deps.loadPrices();
     return (state: State) => state.copy({prices: result});
   }
 }
@@ -850,12 +852,12 @@ action
 waits until all the actions dispatched before it have finished.
 
 ```tsx
-export class SaveItemAction extends KissAction<State> {
-  constructor(readonly item: Item) { super(); }
+export class SaveItemAction extends KissAction<State, Dependencies> {
+  constructor(readonly item: TodoItem) { super(); }
   sequential = true;  // Here!
 
   async reduce(): Promise<null> {
-    await saveItem(this.item);
+    await this.deps.saveItem(this.item);
     return null;
   }
 }
@@ -874,14 +876,14 @@ to stop polling. Use `Poll.once` (the default) to run it once, without affecting
 polling.
 
 ```tsx
-export class LoadPricesAction extends KissAction<State> {
+export class LoadPricesAction extends KissAction<State, Dependencies> {
   constructor(readonly poll = Poll.once) { super(); }
 
   pollInterval = 5000;  // Milliseconds
   createPollingAction() { return new LoadPricesAction(); }
 
   async reduce() {
-    let result = await loadJson('https://example.com/prices');
+    const result = await this.deps.loadPrices();
     return (state: State) => state.copy({prices: result});
   }
 }
@@ -973,41 +975,45 @@ permanently and release its resources.
 
 ## Environment, dependencies and configuration
 
-Pass the services your actions use (API clients, repositories, analytics, etc.) to the
-store as **dependencies**. A `createDependencies` factory selects the services for each
-environment, such as real services in production and fakes in tests.
+Each store creates its own services.
 
 ```tsx
 enum Environment { production, staging, testing }
 
-function createDependencies(store: Store<State>) {
-  const env = store.environment as Environment;
-
-  if (env === Environment.production) return new DependenciesProduction();
-  if (env === Environment.staging) return new DependenciesStaging();
-  if (env === Environment.testing) return new FakeDependencies();
+// Different dependencies are created for each environment
+function createDependencies(
+  store: Store<State, unknown, Environment, Config>
+): Dependencies {
+  if (store.env === Environment.production) return new DependenciesProduction();
+  if (store.env === Environment.staging) return new DependenciesStaging();
+  if (store.env === Environment.testing) return new FakeDependencies();
   throw new Error('Unsupported environment.');
 }
 
-const store = createStore<State>({
-  initialState: State.initialState,
-  environment: Environment.production, // Production  
-  dependencies: createDependencies,
+// Inject env, config, and deps in the store
+const store = createStore<State, Dependencies, Environment, Config>({
+  initialState,
+  env: Environment.production,
+  config: () => new Config(),
+  deps: createDependencies,
 });
 ```
 
-The factory creates new dependencies for each store, so each test can use its own fakes
-without shared services to set up or reset. Separate stores can run at the same time, for
-example, in concurrent tests or for separate requests during server-side rendering.
+In tests, change only `env`. Each test gets its own fake services.
 
 ```tsx
-// In tests
-const store = createStore<State>({
-  initialState: State.initialState,
-  environment: Environment.testing, // Here!  
-  dependencies: createDependencies,
+const store = createStore<State, Dependencies, Environment, Config>({
+  initialState,
+  env: Environment.testing, // Here!
+  config: () => new Config(),
+  deps: createDependencies,
 });
 ```
+
+Actions can then have direct access to `this.env`, `this.deps` and `this.config`.
+
+Components can also use `useEnv<Environment>()`, `useDeps<Dependencies>()` and
+`useConfig<Config>()`.
 
 [Learn more](https://kissforreact.org/react/miscellaneous/dependency-injection)
 
@@ -1020,7 +1026,7 @@ It supports serialization of JavaScript objects **and** ES6 class instances.
 
 ```tsx
 const store = createStore<State>({
-  initialState: new State('Mary', 25),
+  initialState,
   persistor: new MyPersistor(),
 });
 
@@ -1059,8 +1065,14 @@ Then verify the new state or check whether an error occurred.
 class State {
   constructor(
     public readonly items: readonly Item[],
-    public readonly selectedItem: number
+    public readonly selectedItem: number,
   ) {}
+
+  selectItem(id: number) {
+    const item = this.items.find(item => item.id === id);
+    if (item === undefined) throw new UserException('Item not found');
+    return new State(this.items, item.id);
+  }
 }
 
 test('Selecting an item', async () => {
@@ -1088,13 +1100,36 @@ test('Selecting an item', async () => {
 If you are the team lead, you can set up the app's infrastructure in one central place,
 so developers can focus on business logic.
 
+You can define a base action to specify the types of the state, dependencies,
+environment and configuration once for the entire app.
+
+```tsx
+export abstract class Action extends KissAction<State, Dependencies, Environment, Config> {}
+```
+
+Developers can then write:
+
+```tsx
+// Instead of `extends KissAction<State, Dependencies, Environment, Config>` 
+class MyAction extends Action {
+  ... 
+}
+```
+
+For function actions, you can export a shared `createAction` function that provides
+the same types.
+
+```tsx
+export const createAction = configureActions<State, Dependencies, Environment, Config>();
+```
+
 You can add a `stateObserver` to collect app metrics, an `actionObserver` to log
 information to the console during development, and an `errorObserver` to log errors,
 and to change them before they are handled.
 
 ```tsx
 const store = createStore<State>({
-  initialState: new State('Mary', 25),
+  initialState,
   stateObserver: (action, prevState, newState, error, count) => { ... },
   actionObserver: (action, count, ini) => { ... },
   errorObserver: ({ error, originalError, action, store }) => { ... },

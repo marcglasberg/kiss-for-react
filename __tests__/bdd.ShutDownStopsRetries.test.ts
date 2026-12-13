@@ -185,7 +185,7 @@ class LoadValue extends KissAction<State> {
 
   readonly failures: number;
   readonly reduceMillis: number;
-  readonly env: { internet: boolean };
+  readonly connection: { internet: boolean };
 
   constructor({ failures, reduceMillis = 0, env = { internet: true } }: {
     failures: number,
@@ -195,11 +195,11 @@ class LoadValue extends KissAction<State> {
     super();
     this.failures = failures;
     this.reduceMillis = reduceMillis;
-    this.env = env;
+    this.connection = env;
   }
 
   protected hasInternet(): Promise<boolean> {
-    return Promise.resolve(this.env.internet);
+    return Promise.resolve(this.connection.internet);
   }
 
   async reduce(): Promise<(state: State) => State> {

@@ -1259,25 +1259,36 @@ no longer used.
 
 ### dependencies-cast-in-action
 
-A warning for a cast of `store.environment`, `store.dependencies` or `store.configuration`
-inside an action. They are typed `unknown`, and the Kiss docs recommend declaring a typed
-getter for each one, once, in the base action:
+The rule warns when an action casts `store.deps`, `store.env` or `store.config`.
+Specify the types so the action can use `this.deps`, `this.env` and `this.config` directly.
+
+**For several class actions**, specify the types once in a base action. Each subclass
+inherits them.
 
 ```ts
-abstract class Action extends KissAction<State> {
-  get env() { return this.store.environment as Environment; }       // OK: the base action.
-  get deps() { return this.store.dependencies as Dependencies; }    // OK
-  get config() { return this.store.configuration as Config; }       // OK
-}
+abstract class Action extends KissAction<State, Dependencies, Environment, Config> {}
 
 class LoadUser extends Action {
   async reduce() {
-    const user = await (this.store.dependencies as Dependencies).api.loadUser(); // Warning
-    const user = await this.deps.api.loadUser();                                 // OK
-    ...
+    const user = await this.deps.api.loadUser();
+    return (state: State) => state.copy({ user });
   }
 }
 ```
+
+**For an individual class action**, specify the types directly on `KissAction`.
+For example, `class LoadUser extends KissAction<State, Dependencies>` gives the
+same reducer typed access to `this.deps`.
+
+**For function actions**, call `configureActions` once. It returns a `createAction`
+function that gives each action the same types.
+
+```ts
+const createAction = configureActions<State, Dependencies, Environment, Config>();
+```
+
+In each case, replace `(this.store.deps as Dependencies).api.loadUser()` with
+`this.deps.api.loadUser()`.
 
 Both cast syntaxes are reported (`as Dependencies` and `<Dependencies>`), and a chain of casts
 (`as unknown as Dependencies`) is reported once, as a whole. The store is `this.store`, or,
@@ -1285,7 +1296,7 @@ with [type information](#type-information), any expression of type `Store`. Not 
 abstract classes (like the base action), outside actions, or in tests, whose actions may not
 extend the base action.
 
-No quick fix: the getter has to be declared in the base action.
+The rule cannot infer which types your store provides.
 
 ---
 
@@ -2191,7 +2202,7 @@ a return type (other than `any` or `unknown`), since the returned error may not 
 
 ### error-observer-without-environment
 
-An opt-in warning for a store created with an `errorObserver`, but no `environment`. The
+An opt-in warning for a store created with an `errorObserver`, but no `env`. The
 Kiss docs suggest passing both, so that the observer can handle the errors differently in
 production, staging and tests, for example sending them to a monitoring service only in
 production:
@@ -2199,9 +2210,9 @@ production:
 ```ts
 createStore<State>({
   initialState: State.initialState,
-  environment: Environment.production, // Without it: Warning
+  env: Environment.production, // Without it: Warning
   errorObserver: ({ error, store }) => {
-    if (store.environment === Environment.production) monitoring.send(error);
+    if (store.env === Environment.production) monitoring.send(error);
     return error;
   },
 });

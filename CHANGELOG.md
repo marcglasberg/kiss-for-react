@@ -1,6 +1,25 @@
 # Changelog
 
-## 2.1.0
+## 3.0.0
+
+* **Breaking change** — In `createStore`, `new Store` and store property access,
+  rename `dependencies` to `deps`, `environment` to `env` and `configuration` to
+  `config`. Replace `useEnvironment()` with `useEnv()` and `useConfiguration()`
+  with `useConfig()`. Components can now read services with `useDeps<Dependencies>()`.
+
+* `Store` and `createStore` now accept three optional type arguments after `State`,
+  as in `createStore<State, Dependencies, Environment, Config>`. Omitted types
+  default to `unknown`, so `createStore<State>` still works. 
+
+* Class and function actions can read `this.deps`, `this.env` and `this.config`
+  without casts. You can specify the types in three ways:
+  - Directly on an individual action:
+    `class MyAction extends KissAction<State, Dependencies, Environment, Config>`.
+  - Once in a shared base action:
+    `abstract class Action extends KissAction<State, Dependencies, Environment, Config> {}`.
+    Then simply write `class MyAction extends Action` (recommended).
+  - For function actions:
+    `const createAction = configureActions<State, Dependencies, Environment, Config>();`  
 
 * Exported the serializer/deserializer as `Serializer` so it can be used directly.
 

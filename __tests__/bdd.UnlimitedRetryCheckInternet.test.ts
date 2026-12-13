@@ -497,19 +497,19 @@ class LoadText extends KissAction<State> {
   /** The times the reducer ran. */
   times: number[] = [];
 
-  constructor(readonly env: Env, readonly id: string = 'A') {
+  constructor(readonly connection: Env, readonly id: string = 'A') {
     super();
   }
 
   protected hasInternet(): Promise<boolean> {
-    const isOnline = this.env.isOnline(this.checks.length);
+    const isOnline = this.connection.isOnline(this.checks.length);
     this.checks.push(Date.now());
     return Promise.resolve(isOnline);
   }
 
   async reduce(): Promise<(state: State) => State> {
     this.times.push(Date.now());
-    if (this.times.length <= this.env.failures) throw new UserException('Failed');
+    if (this.times.length <= this.connection.failures) throw new UserException('Failed');
     return (state: State) => new State(state.text + this.id);
   }
 }
@@ -567,7 +567,7 @@ class LoadTextWithFailingBefore extends LoadText {
 
 class LoadTextWithPolling extends LoadText {
   createPollingAction() {
-    return new LoadText(this.env);
+    return new LoadText(this.connection);
   }
 }
 

@@ -810,33 +810,24 @@ class LoadUserWithCast extends Action {
 
   async reduce() {
     // kiss-for-react/dependencies-cast-in-action
-    // (Declare a typed getter once, in the base action, instead of casting in each action)
-    const user = await (this.store.dependencies as Dependencies).loadUser(this.id);
+    // (Specify the types on KissAction once in the base action or directly in this action)
+    const user = await (this.store.deps as Dependencies).loadUser(this.id);
     // kiss-for-react/dependencies-cast-in-action
     // (A chain of casts is reported once, as a whole)
-    if ((this.store.environment as unknown as Environment) === Environment.testing) return null;
+    if ((this.store.env as unknown as Environment) === Environment.testing) return null;
     return (state: State) => state.copy({ name: user });
   }
 }
 
-/** A base action with typed getters, as the Kiss docs recommend. */
-abstract class ActionWithDependencies extends Action {
-  get deps() {
-    return this.store.dependencies as Dependencies; // OK: in the base action (abstract).
-  }
+abstract class ActionWithDependencies extends KissAction<State, Dependencies, Environment> {}
 
-  get env() {
-    return this.store.environment as Environment; // OK
-  }
-}
-
-class LoadUserWithGetter extends ActionWithDependencies {
+class LoadUserWithTypedDependencies extends ActionWithDependencies {
   constructor(readonly id: number) {
     super();
   }
 
   async reduce() {
-    const user = await this.deps.loadUser(this.id); // OK: the typed getter.
+    const user = await this.deps.loadUser(this.id); // OK: the base action supplies the type.
     if (this.env === Environment.testing) return null;
     return (state: State) => state.copy({ name: user });
   }

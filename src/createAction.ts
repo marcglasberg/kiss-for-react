@@ -8,14 +8,14 @@ import { StoreException } from './StoreException';
  * `createAction` supplies this type automatically; no explicit `this` annotation is needed.
  *
  * Use `this.state` for the current state, `this.initialState` for the state when dispatch
- * started, and `this.store` for dependencies and store configuration. Dispatch methods,
+ * started, and `this.deps`, `this.env` and `this.config` for store services and settings. Dispatch methods,
  * status queries, cancellation, resource props, and feature controls work as in a class
  * action. Lifecycle methods are called by Kiss during dispatch.
  *
  * This type describes the receiver inside the definition. The returned action has type
  * `KissAction<St>`; its protected tools and lifecycle methods are not public methods.
  */
-export type ActionTools<St> = {
+export type ActionTools<St, Deps = unknown, Env = unknown, Config = unknown> = {
   readonly attempts: KissAction<St>['attempts'];
   reduce: KissAction<St>['reduce'];
   before: KissAction<St>['before'];
@@ -35,7 +35,10 @@ export type ActionTools<St> = {
   dispatchAll: KissAction<St>['dispatchAll'];
   dispatchAndWaitAll: KissAction<St>['dispatchAndWaitAll'];
   dispatchSync: KissAction<St>['dispatchSync'];
-  readonly store: KissAction<St>['store'];
+  readonly store: KissAction<St, Deps, Env, Config>['store'];
+  readonly deps: Deps;
+  readonly env: Env;
+  readonly config: Config;
   readonly state: KissAction<St>['state'];
   setProp: KissAction<St>['setProp'];
   prop: KissAction<St>['prop'];
@@ -252,8 +255,10 @@ const methods = new Set([
 /**
  * Creates a `createAction` helper for one application state type.
  * Export the helper from an application module and import it in your action files.
- * The helper does not create or register a store. Independent stores with the same state
- * type can share it; use another helper for a different state type.
+ * The helper does not create or register a store. Stores with the same types can share it.
+ * Use `configureActions<State, Dependencies, Environment, Config>()` to type `this.deps`,
+ * `this.env` and `this.config`. Class actions can specify these types on `KissAction`
+ * once in a shared base class or directly in an individual class.
  *
  * ```ts
  * import { configureActions, createStore } from 'kiss-for-react';
@@ -308,7 +313,7 @@ const methods = new Set([
  *
  * Getters run when read, not when the action is created. `this.state` reads the current
  * state, including after an await; `this.initialState` keeps the dispatch-time state.
- * Use `this.store` for dependencies and configuration and the usual `this.dispatch...`
+ * Use `this.deps` and `this.config` for dependencies and configuration and the usual `this.dispatch...`
  * methods to dispatch other actions. Callbacks do not receive a store parameter.
  *
  * **TypeScript returns**
@@ -380,10 +385,10 @@ const methods = new Set([
  * @see createAction for the direct creator without an application configuration module.
  * @see KissAction for lifecycle methods, action tools, and feature settings.
  */
-export function configureActions<St>(): <Members>(
-  definition: Members & ActionDefinition<St> & ThisType<Members & ActionTools<St>>,
-) => KissAction<St> {
-  return definition => buildAction<St>(definition);
+export function configureActions<St, Deps = unknown, Env = unknown, Config = unknown>(): <Members>(
+  definition: Members & ActionDefinition<St> & ThisType<Members & ActionTools<St, Deps, Env, Config>>,
+) => KissAction<St, Deps, Env, Config> {
+  return definition => buildAction<St, Deps, Env, Config>(definition);
 }
 
 /**
@@ -428,13 +433,13 @@ export function configureActions<St>(): <Members>(
  * as an accessor, or the definition replaces a reserved action member.
  * @see configureActions for method binding, return annotations, dispatch, queries, and mocks.
  */
-export function createAction<St, Members>(
-  definition: Members & ActionDefinition<St> & ThisType<Members & ActionTools<St>>,
-): KissAction<St> {
-  return buildAction<St>(definition);
+export function createAction<St, Members, Deps = unknown, Env = unknown, Config = unknown>(
+  definition: Members & ActionDefinition<St> & ThisType<Members & ActionTools<St, Deps, Env, Config>>,
+): KissAction<St, Deps, Env, Config> {
+  return buildAction<St, Deps, Env, Config>(definition);
 }
 
-function buildAction<St>(definition: ActionDefinition<St>): KissAction<St> {
+function buildAction<St, Deps, Env, Config>(definition: ActionDefinition<St>): KissAction<St, Deps, Env, Config> {
   if (definition === null || typeof definition !== 'object')
     throw new StoreException('createAction requires an object definition.');
   // Inspect and copy descriptors without reading getters or binding methods to the definition.
@@ -462,7 +467,7 @@ function buildAction<St>(definition: ActionDefinition<St>): KissAction<St> {
     members.push([key, descriptor]);
   }
   const Constructor = functionActionClass(factory);
-  const action = new Constructor<St>();
+  const action = new Constructor<St, Deps, Env, Config>();
   // Members includes `type` in the contextual receiver. Keep that reference usable,
   // but omit construction metadata from payload enumeration and descriptions.
   Object.defineProperty(action, 'type', { ...descriptors.type, enumerable: false });
