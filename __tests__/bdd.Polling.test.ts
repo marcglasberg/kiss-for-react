@@ -92,7 +92,7 @@ async function withFakeTimers(store: Store<State>, test: () => Promise<void>) {
   try {
     await test();
   } finally {
-    store.setShutDown(true);
+    await store.shutdown();
     jest.useRealTimers();
   }
 }
@@ -829,7 +829,7 @@ Bdd(feature)
 Bdd(feature)
   .scenario('Shutting down the store stops all the polling.')
   .given('An action that is polling.')
-  .when('The store is shut down, and then turned on again.')
+  .when('The store shuts down.')
   .then('There are no more ticks.')
   .run(async (_) => {
     const store = new Store<State>({ initialState: new State(0), logger: logger });
@@ -837,8 +837,7 @@ Bdd(feature)
       store.dispatch(new Count(Poll.start));
       expect(store.state.count).toBe(1);
 
-      store.setShutDown(true);
-      store.setShutDown(false);
+      await store.shutdown();
 
       await elapse(500);
       expect(store.state.count).toBe(1);

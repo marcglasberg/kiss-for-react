@@ -57,10 +57,10 @@ Feature: Core features keep working with mounted components
     When ToggleLike is dispatched twice quickly, and the server confirms the final value.
     Then The UI shows liked, then not liked, right away; then the spinner goes off with the confirmed value.
 
-  Scenario: Shutting down the store while an action runs lets it finish, and the UI shows its result; later dispatches are ignored.
+  Scenario: Shutting down the store while an action runs discards its result and ignores later dispatches.
     Given A mounted consumer of the count and the waiting status, and a Load action in progress.
     When The store is shut down, the action finishes, and another action is dispatched.
-    Then The consumer shows the result of the first action and no spinner.
+    Then The consumer keeps the previous count and hides the spinner.
     And The later dispatch does nothing, and the subscriptions are unchanged.
 
   Scenario: The hooks keep their types: selections are inferred, and useObject rejects values it cannot compare.

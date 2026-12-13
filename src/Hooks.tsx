@@ -1208,7 +1208,7 @@ class StoreDispatchers<St> {
    * stops being checked. In this case, `onTimeout` is called if you provided it. Otherwise, the
    * timeout is logged with `Store.log()`. To wait with NO timeout, pass `{ timeoutMillis: 0 }`
    * (or -1, or `Infinity`), but note that while it waits, the condition runs on every state change.
-   * A `logOut()` cancels the `dispatchWhen`s that are still waiting: their action is not
+   * A `reset()` cancels the `dispatchWhen`s that are still waiting: their action is not
    * dispatched, and their `onTimeout` is not called.
    *
    * ```ts
@@ -1417,25 +1417,13 @@ class StoreDispatchers<St> {
    * expires, `onTimeout` is called, and the promise resolves with no trigger action (`null`),
    * instead of rejecting. If `onTimeout` throws, the promise rejects with that error.
    *
-   * Example, in a component:
+   * Example in a test:
    *
-   * ```tsx
-   * function RefreshButton() {
-   *   const store = useStore();
-   *
-   *   async function refresh() {
-   *     store.dispatch(new RefreshPrices());
-   *
-   *     // Waits until no RefreshPrices action is in progress.
-   *     await store.waitActionCondition(
-   *       (actions) => ![...actions].some((action) => action instanceof RefreshPrices),
-   *       { timeoutMillis: 5000 });
-   *
-   *     showMessage('Prices refreshed.');
-   *   }
-   *
-   *   return <button onClick={refresh}>Refresh</button>;
-   * }
+   * ```ts
+   * store.dispatch(new RefreshPrices());
+   * await store.waitActionCondition(
+   *   (actions) => ![...actions].some((action) => action instanceof RefreshPrices),
+   *   { timeoutMillis: 5000 });
    * ```
    *
    * See also:
@@ -1445,6 +1433,8 @@ class StoreDispatchers<St> {
    * - `waitActionType` - Waits until an action of a given type is NOT in progress.
    * - `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
+   *
+   * @visibleForTesting
    */
   async waitActionCondition(
     //
@@ -1491,9 +1481,8 @@ class StoreDispatchers<St> {
    * currently in progress. In this case, if [completeImmediately] is `false`, the method will
    * throw an error if no actions are in progress when the method is called.
    *
-   * Note: Waiting until no actions are in progress should only be done in test, never in
-   * production, as it's very easy to create a deadlock. However, waiting for specific actions to
-   * finish is safe in production, as long as you're waiting for actions you just dispatched.
+   * Pass `[]` or `null` only in tests. Waiting for all actions can cause a deadlock.
+   * In production, pass the specific actions you just dispatched.
    *
    * Timeout: If the condition is not met in `timeoutMillis` milliseconds, the promise rejects
    * with a `TimeoutException`, and the condition stops being checked. The default is 3 seconds,
@@ -1579,8 +1568,7 @@ class StoreDispatchers<St> {
    * expires, `onTimeout` is called, and the promise resolves with no trigger action (`null`),
    * instead of rejecting. If `onTimeout` throws, the promise rejects with that error.
    *
-   * You should only use this method in tests. In tests you usually have the store itself,
-   * so see the same method in `Store`, which has more examples.
+   * See `Store.waitActionType` for more examples.
    *
    * See also:
    * - `waitCondition` - Waits until the state is in a given condition.
@@ -1589,6 +1577,8 @@ class StoreDispatchers<St> {
    * - `waitActionType` - Waits until an action of a given type is NOT in progress.
    * - `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
+   *
+   * @visibleForTesting
    */
   async waitActionType(
     actionType: ActionType<KissAction<St>>,
@@ -1631,8 +1621,7 @@ class StoreDispatchers<St> {
    * expires, `onTimeout` is called, and the promise resolves with no trigger action (`null`),
    * instead of rejecting. If `onTimeout` throws, the promise rejects with that error.
    *
-   * You should only use this method in tests. In tests you usually have the store itself,
-   * so see the same method in `Store`, which has more examples.
+   * See `Store.waitAllActionTypes` for more examples.
    *
    * See also:
    * - `waitCondition` - Waits until the state is in a given condition.
@@ -1641,6 +1630,8 @@ class StoreDispatchers<St> {
    * - `waitActionType` - Waits until an action of a given type is NOT in progress.
    * - `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
+   *
+   * @visibleForTesting
    */
   async waitAllActionTypes(
     actionTypes: readonly ActionType<KissAction<any>>[],
@@ -1690,8 +1681,7 @@ class StoreDispatchers<St> {
    * expires, `onTimeout` is called, and the promise resolves with no trigger action (`null`),
    * instead of rejecting. If `onTimeout` throws, the promise rejects with that error.
    *
-   * You should only use this method in tests. In tests you usually have the store itself,
-   * so see the same method in `Store`, which has more examples.
+   * See `Store.waitAnyActionTypeFinishes` for more examples.
    *
    * See also:
    * - `waitCondition` - Waits until the state is in a given condition.
@@ -1700,11 +1690,14 @@ class StoreDispatchers<St> {
    * - `waitActionType` - Waits until an action of a given type is NOT in progress.
    * - `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * - `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
+   *
+   * @visibleForTesting
    */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
+  /** @visibleForTesting */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }

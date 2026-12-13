@@ -45,7 +45,7 @@ Bdd(feature)
     expect(renderer.toJSON()).toEqual({ type: 'span', props: {}, children: ['yes'] });
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -70,7 +70,7 @@ Bdd(feature)
     expect(renders).toBe(1);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -93,7 +93,7 @@ Bdd(feature)
     expect(html).toContain('true');
     expect(html).not.toContain('false');
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 // ---------------------------------------------------------------------------------------------

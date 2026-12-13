@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Persistor, Store, UpdateStateAction } from '../src';
@@ -55,30 +56,26 @@ class SetN extends KissAction<State> {
   }
 }
 
-const logOut = (store: Store<State>) =>
-  store.logOut({initialState: new State(null), throttle: 0, actionsThrottle: 0});
+const reset = (store: Store<State>) =>
+  store.reset({ initialState: new State(null), resetAction: new NoOpResetAction() });
 
 Bdd(feature)
-  .scenario('A dispatchWhen met by the state that logOut applies is not dispatched.')
+  .scenario('A dispatchWhen met by the state that reset applies is not dispatched.')
   .given('A store with a persistor, and the user "bob" logged in.')
   .and('A dispatchWhen, to log in "bob" again when there is no user.')
-  .and('The store [Shut down].')
-  .when('logOut runs, and changes the state to the initial-state, with no user.')
+  .when('reset runs, and changes the state to the initial-state, with no user.')
   .then('The dispatchWhen action is not dispatched.')
-  .and('The state is the initial-state of logOut.')
-  .and('The persisted state is the initial-state of logOut.')
-  .example(val('Shut down', 'is not shut down'))
-  .example(val('Shut down', 'was shut down before logOut'))
-  .run(async (ctx) => {
+  .and('The state is the initial-state of reset.')
+  .and('The persisted state is the initial-state of reset.')
+  .run(async () => {
     const persistor = new MemPersistor();
     const store = new Store<State>({initialState: new State('bob'), logger: null, persistor});
     await store.ready();
 
     const login = new SetUser('bob');
     store.dispatchWhen(login, (state) => state.user === null, {timeoutMillis: 0});
-    if (ctx.example.val('Shut down') === 'was shut down before logOut') store.setShutDown(true);
 
-    await logOut(store);
+    await reset(store);
     await delayMillis(20);
 
     expect(login.status.isDispatched).toBe(false);
@@ -87,11 +84,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Actions dispatched by the [Observer] while logOut applies its state are not dispatched.')
-  .given('A [Observer] that dispatches an action to log in "bob", when logOut applies its state.')
-  .when('logOut runs, and changes the state to the initial-state, with no user.')
+  .scenario('Actions dispatched by the [Observer] while reset applies its state are not dispatched.')
+  .given('A [Observer] that dispatches an action to log in "bob", when reset applies its state.')
+  .when('reset runs, and changes the state to the initial-state, with no user.')
   .then('The action dispatched by the [Observer] is not dispatched.')
-  .and('The state is the initial-state of logOut.')
+  .and('The state is the initial-state of reset.')
   .example(val('Observer', 'stateObserver'))
   .example(val('Observer', 'actionObserver'))
   .run(async (ctx) => {
@@ -113,17 +110,17 @@ Bdd(feature)
         : undefined,
     });
 
-    await logOut(store);
+    await reset(store);
 
     expect(login.status.isDispatched).toBe(false);
     expect(store.state).toEqual(new State(null));
   });
 
 Bdd(feature)
-  .scenario('A dispatchWhen called before logOut is cancelled by logOut.')
-  .given('A dispatchWhen, called before logOut, to dispatch an action when n is 5.')
+  .scenario('A dispatchWhen called before reset is cancelled by reset.')
+  .given('A dispatchWhen, called before reset, to dispatch an action when n is 5.')
   .and('It has a timeout of 50 ms, and an onTimeout.')
-  .when('logOut runs and finishes, and then the state changes to n = 5.')
+  .when('reset runs and finishes, and then the state changes to n = 5.')
   .then('The dispatchWhen action is not dispatched.')
   .and('The onTimeout is not called, even after the timeout.')
   .run(async (_) => {
@@ -133,7 +130,7 @@ Bdd(feature)
     let timeouts = 0;
     store.dispatchWhen(child, (state) => state.n === 5, {timeoutMillis: 50, onTimeout: () => timeouts++});
 
-    await logOut(store);
+    await reset(store);
     store.dispatch(new SetN(5));
     await delayMillis(100);
 
@@ -143,14 +140,14 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A dispatchWhen called after logOut works normally.')
-  .given('A logOut that already finished.')
+  .scenario('A dispatchWhen called after reset works normally.')
+  .given('A reset that already finished.')
   .and('A dispatchWhen, to dispatch an action when n is 5.')
   .when('The state changes to n = 5.')
   .then('The dispatchWhen action is dispatched.')
   .run(async (_) => {
     const store = new Store<State>({initialState: new State('bob'), logger: null});
-    await logOut(store);
+    await reset(store);
 
     const child = new SetN(7);
     store.dispatchWhen(child, (state) => state.n === 5, {timeoutMillis: 0});

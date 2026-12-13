@@ -143,8 +143,8 @@ Bdd(feature)
   .given('{Where}, without a timeout.')
   .when('The code is linted.')
   .then('The warning says: {Message}')
-  .example(val('Where', 'The store\'s waitCondition'), val('Message', 'it can\'t be cancelled'))
-  .example(val('Where', 'The store\'s dispatchWhen'), val('Message', 'only a `logOut()` cancels it'))
+  .example(val('Where', 'The store\'s waitCondition'), val('Message', 'store.reset() or store.shutdown() aborts the wait'))
+  .example(val('Where', 'The store\'s dispatchWhen'), val('Message', 'store.reset() or store.shutdown() cancels the dispatch'))
   .run(async (ctx) => {
     const call = (ctx.example.val('Where') as string).includes('waitCondition')
       ? 'await store.waitCondition((state) => state.price >= 100, { timeoutMillis: 0 });'

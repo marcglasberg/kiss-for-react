@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, PersistAction, Persistor, Store } from '../src';
@@ -96,7 +97,7 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('persistAndPausePersistor completes after logOut failed to save the initial state.')
+  .scenario('persistAndPausePersistor completes after reset failed to save the initial state.')
   .given('A store with a persistor that saves to a synchronous storage.')
   .and('The storage is full.')
   .and('We logged out, and saving the initial state failed, because the persistor <Failure>.')
@@ -117,7 +118,7 @@ Bdd(feature)
 
     persistor.full = true;
     await expectNotToFreeze(() =>
-      store.logOut({ initialState: new State(0), throttle: 0, actionsThrottle: 0 }).catch(() => {}));
+      store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() }).catch(() => {}));
     await delayMillis(10);
     expect(store.state.count).toBe(0);
     expect(persistor.saved).toBeNull();
@@ -218,6 +219,7 @@ class SyncStoragePersistor extends Persistor<State> {
   }
 
   async saveInitialState(state: State) {
+    if (this.full) return super.saveInitialState(state);
     this.saved = state;
   }
 

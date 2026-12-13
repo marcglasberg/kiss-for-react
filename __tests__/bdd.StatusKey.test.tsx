@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import React, { act } from 'react';
@@ -315,10 +316,8 @@ Bdd(feature)
   .when('We call `clearAllExceptions()` [How].')
   .then('Nothing is failed anymore.')
   .example(val('How', 'directly'))
-  .example(val('How', 'through clearInternalActionProps'))
-  .example(val('How', 'through setShutDown(true)'))
-  .example(val('How', 'through logOut'))
-  .example(val('How', 'through dispose'))
+  .example(val('How', 'through reset'))
+  .example(val('How', 'through shutdown'))
   .run(async (ctx) => {
     const how = ctx.example.val('How') as string;
     const store = createStore();
@@ -329,10 +328,8 @@ Bdd(feature)
     expect(store.isFailed(LoadAll)).toBe(true);
 
     if (how === 'directly') store.clearAllExceptions();
-    else if (how === 'through clearInternalActionProps') store.clearInternalActionProps();
-    else if (how === 'through setShutDown(true)') store.setShutDown(true);
-    else if (how === 'through logOut') await store.logOut({ initialState: new State(), throttle: 0, actionsThrottle: 0 });
-    else await store.dispose();
+    else if (how === 'through reset') await store.reset({ initialState: new State(), resetAction: new NoOpResetAction() });
+    else await store.shutdown();
 
     expect(store.isFailed(LoadUser)).toBe(false);
     expect(store.isFailed(LoadUser, { scopeKey: 'a' })).toBe(false);

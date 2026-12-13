@@ -45,10 +45,10 @@ Feature: Disposing the store
     When The store is disposed.
     Then The onTimeout is not called, even after the timeout.
 
-  Scenario: Disposing the store pauses the persistor, and cancels its pending save.
+  Scenario: Shutdown can discard a pending save.
     Given A store with a persistor with a throttle.
     And The state changed twice, so that the second change is waiting for the throttle to be saved.
-    When The store is disposed.
+    When The app shuts down with persist set to false.
     Then The pending save is cancelled, and the state is not saved after the throttle.
 
   Scenario: A disposal error does not make dispose fail, and the other props are still disposed.

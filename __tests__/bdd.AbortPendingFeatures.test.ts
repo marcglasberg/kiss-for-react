@@ -106,7 +106,7 @@ Bdd(feature)
       expect(status).toBe(action.status);
       expectCancelledSave(store, action);
     } finally {
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -140,7 +140,7 @@ Bdd(feature)
       expectCancelledSave(store, action);
     } finally {
       action.connection.open(true);
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -173,7 +173,7 @@ Bdd(feature)
       expectCancelledSave(store, action);
     } finally {
       action.preparation.open();
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -204,7 +204,7 @@ Bdd(feature)
       expect(finishedBeforeDelayEnded).toBe(true);
       expectCancelledSave(store, action);
     } finally {
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -242,7 +242,7 @@ Bdd(feature)
       expect(cancelledRequest.values).toEqual([]);
       expect(store.state).toBe('saved');
     } finally {
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -283,6 +283,6 @@ Bdd(feature)
       expect(action.checks).toBe(1);
       expectCancelledSave(store, action);
     } finally {
-      await store.dispose();
+      await store.shutdown();
     }
   });

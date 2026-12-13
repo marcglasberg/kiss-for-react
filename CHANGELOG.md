@@ -1,18 +1,98 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
+
+* Exported the serializer/deserializer as `Serializer` so it can be used directly.
+
+* `@stateClass('TodoItem')` can now be used to give a class a stable name for 
+  `ClassPersistor` and `Serializer`. The plain `@stateClass` can still be used if desired, 
+  and still only marks the class for lint checks.
+
+* **Breaking change** — `ClassPersistor` now requires a unique saved name
+  on every custom class in `classesToSerialize`, even in development. Keep the
+  previously saved name with `static readonly typeName = 'TodoItem';` or
+  `@stateClass('TodoItem')`. If you use both, the names must match.
+  The optional `kiss-for-react/missing-type-name` rule can find missing names.
+  Standalone `Serializer` still accepts classes without a `typeName`.
+
+* **Breaking change** — The `Serializer.registerClass(TodoItem)` method to register a 
+  single class was removed. Use `Serializer.registerClasses([TodoItem])` instead, 
+  to register one or more classes. 
 
 * Added `configureActions<State>()` for function actions with custom fields, methods,
   and accessors through `this`. Function actions use the existing `KissAction` lifecycle.
   The direct `createAction` export supports an explicit `KissAction<State>` factory return.
+
 * Status, cancellation, waits, hooks, Suspense, and mocks accept factory references,
   including before the factory's first call. Class action APIs remain supported.
+
 * Function reducers, getters, `abortReduce`, `shouldRetry`, and `createPollingAction`
   need explicit return annotations to preserve TypeScript member inference.
 
-## 2.1.0
+### Closing the store or starting a new session
 
-* Exported the serializer/deserializer as `Serializer` so it can be used directly.
+**Call `await store.shutdown()` when you are done with the store**, for example
+when the app closes or a test ends. The store stops accepting actions immediately.
+You cannot reopen it.
+
+Shutdown waits for any write in progress. If the persistor is ready and
+unpaused, Kiss then saves pending changes without waiting for the throttle.
+You can skip this final save with `await store.shutdown({ persist: false })`.
+Both forms keep previously saved data.
+
+If the save fails, Kiss reports the error and continues cleanup. Kiss closes
+props, dependencies and configuration, in that order. The first call decides
+whether to save. Repeated calls return the same promise.
+
+If the app only goes into the background, call `await store.persistAndPausePersistor()`
+and keep the store open. Call `store.resumePersistor()` when the app returns.
+
+**Call `await store.reset({ initialState, resetAction })` when the user logs out
+or to switch accounts.** The app keeps the same store and its dependencies.
+Replacing the state alone would leave the previous user's props and queued
+actions in the store.
+
+In your logout action, sign out with your authentication service first. Pass a
+new action to initialize the signed-out session. Return `null` immediately after
+awaiting `store.reset()`.
+
+```ts
+async reduce() {
+  await auth.signOut();
+
+  await this.store.reset({
+    initialState: State.initialState,
+    resetAction: new StartSignedOutAction(),
+  });
+
+  return null;
+}
+```
+
+Kiss pauses persistence, cleans up the previous session, deletes the saved
+state and installs the supplied `initialState`. Kiss then saves that state,
+resumes persistence and dispatches `resetAction`. The promise returned by
+`store.reset()` does not wait for asynchronous work in `resetAction` to finish.
+
+If cleanup or persistence fails, `store.reset()` rejects. Persistence stays
+paused, `resetAction` does not run and Kiss does not undo completed steps.
+
+**What happens to actions and props in both cases?** Both methods remove all
+props, wait for their cleanup, clear internal action data and recorded failures,
+discard queued actions and abort pending waits. Neither method waits for running
+actions to finish. Kiss ignores their late results and skips any `after()` calls
+that have not started. Network requests can still finish.
+
+**Breaking changes — removed APIs**
+
+* `store.dispose()` and `store.setShutDown(true)` → `await store.shutdown()`.
+* `store.isDisposed` → `store.isShutdown`.
+* `store.setShutDown(false)` has no equivalent. To reuse the store for a new
+  session, call `store.reset()` instead of shutting it down.
+* `store.logOut()` and `ProcessPersistence.logOut()` → `await store.reset({ initialState, resetAction })`.
+  The options `disposeProps`, `throttle`, `actionsThrottle` and `store` were removed.
+* `store.clearInternalActionProps()` is no longer public. Both `store.reset()`
+  and `store.shutdown()` clear internal action data automatically.
 
 ## 2.0.10
 

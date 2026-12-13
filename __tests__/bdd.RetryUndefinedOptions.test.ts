@@ -123,7 +123,7 @@ async function dispatchWithFakeTimers(store: Store<State>, action: KissAction<St
   try {
     store.dispatch(action);
     await jest.advanceTimersByTimeAsync(60_000);
-    if (!action.status.isCompleted) store.setShutDown(true);
+    if (!action.status.isCompleted) await store.shutdown();
   } finally {
     jest.useRealTimers();
   }

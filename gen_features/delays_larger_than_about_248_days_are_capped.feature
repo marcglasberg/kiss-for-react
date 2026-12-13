@@ -38,8 +38,7 @@ Feature: Delays larger than about 24.8 days are capped
     And The new state is not saved when about 24.8 days have passed.
     And The new state is saved when the 30 days have passed.
 
-  Scenario: A logOut throttle larger than about 24.8 days is capped at about 24.8 days.
-    Given A store.
-    When We log out with a throttle of 30 days.
-    Then The logOut doesn't finish within one second.
-    And The logOut finishes when about 24.8 days have passed.
+  Scenario: Reset stops a retry that is waiting for the longest possible delay.
+    Given An action that fails and schedules a retry in 30 days.
+    When The store resets and 30 days pass.
+    Then The action does not run again.

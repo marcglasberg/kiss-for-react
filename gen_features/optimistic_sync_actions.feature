@@ -118,9 +118,9 @@ Feature: Optimistic sync actions
     When The like is toggled twice, before the first request finishes.
     Then There is no follow-up request.
 
-  Scenario: clearInternalActionProps releases the keys, and stops the actions with a request in flight.
+  Scenario: Reset releases the keys, and stops the actions with a request in flight.
     Given The like was toggled twice, and the first request is in flight.
-    When The internal action props are cleared.
+    When The store resets with its current state.
     And The like is toggled again.
     Then The new toggle sends its own request right away.
     And When the old request finishes, the old action is aborted.

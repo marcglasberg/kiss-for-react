@@ -29,9 +29,11 @@ allRules['kiss-for-react/prefer-class-actions'] = 'off';
 allRules['kiss-for-react/prefer-function-actions'] = 'off';
 allRules['kiss-for-react/prefer-class-state'] = 'off';
 allRules['kiss-for-react/prefer-plain-object-state'] = 'off';
+allRules['kiss-for-react/missing-state-class'] = 'off';
+allRules['kiss-for-react/missing-type-name'] = 'off';
 for (const name of Object.keys(kiss.rules)) {
   const rule = `kiss-for-react/${name}`;
-  if (!namingRules.includes(rule) && name !== 'missing-state-class') allRules[rule] ??= 'warn';
+  if (!namingRules.includes(rule)) allRules[rule] ??= 'warn';
 }
 
 export default [
@@ -56,7 +58,7 @@ export default [
   {files: ['plain-object-state.ts'], rules: {'kiss-for-react/prefer-plain-object-state': 'warn'}},
   {
     files: ['state-annotations.ts'],
-    rules: { 'kiss-for-react/missing-state-class': 'warn' },
+    rules: {'kiss-for-react/missing-state-class': 'warn', 'kiss-for-react/missing-type-name': 'warn'},
   },
   {
     files: ['naming.ts'],

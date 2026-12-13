@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   //
   // Nothing is needed for the ClassPersistor either: Next.js minifies class names in the
   // production build, and the state classes declare a static `typeName` (see src/business),
-  // so there is no `keepNames` setting here, unlike the Vite todo app.
+  // so their saved names stay the same across builds.
 
   // Only because this example lives inside the Kiss repository, which has its own lockfile:
   // without this, Next.js warns that it found several lockfiles.

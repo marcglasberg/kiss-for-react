@@ -150,7 +150,7 @@ Bdd(feature)
     expect(streamed.chunks.slice(1).join('')).toContain('<b>5</b>');
     expect(streamed.errors).toEqual([]);
     expect(store.dispatchCount).toBe(5);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)

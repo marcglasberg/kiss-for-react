@@ -21,7 +21,7 @@ Bdd(feature)
     const store = createStore();
     expect(store.isFocused).toBe(true);
     expect(store.isOnline).toBe(true);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -48,7 +48,7 @@ Bdd(feature)
     expect(read(store, signal)).toBe(true);
     expect(notifications).toEqual([false, true]);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -71,7 +71,7 @@ Bdd(feature)
     source.set(false);
     expect(count).toBe(1);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -100,7 +100,7 @@ Bdd(feature)
     subscribe(store, signal, () => {});
     expect(source.starts).toBe(1);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -114,7 +114,7 @@ Bdd(feature)
     const signal = ctx.example.val('Signal') as Signal;
     const store = createStore(signal, (set) => { set(false); });
     expect(read(store, signal)).toBe(false);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -132,7 +132,7 @@ Bdd(feature)
     read(store, signal);
     expect(source.stops).toBe(0);
 
-    await store.dispose();
+    await store.shutdown();
     expect(source.stops).toBe(1);
 
     source.set(false);
@@ -148,7 +148,7 @@ Bdd(feature)
   .run(async (_) => {
     const source = new FakeSource();
     const store = createStore('focus', source.source);
-    await store.dispose();
+    await store.shutdown();
     expect(source.starts).toBe(0);
     expect(source.stops).toBe(0);
   });
@@ -169,9 +169,9 @@ Bdd(feature)
     });
     read(store, 'focus');
 
-    await store.dispose();
+    await store.shutdown();
 
-    expect(store.isDisposed).toBe(true);
+    expect(store.isShutdown).toBe(true);
     expect(errors.length).toBe(1);
     expect(errors[0].action).toBeNull();
     expect((errors[0].error as Error).message).toBe('unsubscribe failed');
@@ -207,7 +207,7 @@ Bdd(feature)
     expect(notifications).toEqual([false, true]);
     expect(source.starts).toBe(1); // Not started again.
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -227,7 +227,7 @@ Bdd(feature)
     expect(read(store, signal)).toBe(false);
     expect(source.starts).toBe(0);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -253,7 +253,7 @@ Bdd(feature)
     source.set(true);
     expect(read(store, signal)).toBe(true);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -278,7 +278,7 @@ Bdd(feature)
     expect(status.isCompletedOk).toBe(true);
     expect(store.state.count).toBe(1);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -296,7 +296,7 @@ Bdd(feature)
     expect(status.isCompletedFailed).toBe(true);
     expect((status.originalError as UserException).message).toBe('No Internet');
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -313,7 +313,7 @@ Bdd(feature)
     expect(status.isCompletedOk).toBe(true);
     expect(store.state.count).toBe(1);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -329,7 +329,7 @@ Bdd(feature)
     const status = await store.dispatchAndWait(new IncrementAlwaysOnline());
     expect(status.isCompletedOk).toBe(true);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 // ---------------------------------------------------------------------------------------------

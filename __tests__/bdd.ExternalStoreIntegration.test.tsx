@@ -326,7 +326,7 @@ Bdd(feature)
       });
       expect(m.text()).toBe(feature === 'debounce' ? 'count=100,waiting=false' : 'count=1,waiting=false');
       expect(c.stats.commits.filter((commit) => commit.startsWith('count=') && !commit.startsWith('count=0')).length).toBe(1);
-      store.clearInternalActionProps();
+      await store.shutdown();
       return;
     }
 
@@ -612,10 +612,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Shutting down the store while an action runs lets it finish, and the UI shows its result; later dispatches are ignored.')
+  .scenario('Shutting down the store while an action runs discards its result and ignores later dispatches.')
   .given('A mounted consumer of the count and the waiting status, and a Load action in progress.')
   .when('The store is shut down, the action finishes, and another action is dispatched.')
-  .then('The consumer shows the result of the first action and no spinner.')
+  .then('The consumer keeps the previous count and hides the spinner.')
   .and('The later dispatch does nothing, and the subscriptions are unchanged.')
   .run(async (_) => {
     // I07
@@ -624,20 +624,18 @@ Bdd(feature)
     const c = consumer();
     const m = await mount(<StoreProvider store={store}><c.Consumer /></StoreProvider>);
     const finish = new Deferred<void>();
-    await act(async () => store.dispatch(new Load(finish.promise)));
+    const load = new Load(finish.promise);
+    await act(async () => store.dispatch(load));
     expect(c.last()).toBe('count=0,waiting=true');
     const subscribed = { ...listeners };
 
-    store.setShutDown(true);
-    await act(async () => {
-      finish.resolve();
-      await store.waitAllActions([]);
-    });
-    expect(m.text()).toBe('count=1,waiting=false');
-
+    await act(async () => { await store.shutdown(); });
+    expect(m.text()).toBe('count=0,waiting=false');
+    await act(async () => { finish.resolve(); });
+    expect(load.status.isDispatchAborted).toBe(true);
     await act(async () => store.dispatch(new Increment()));
-    expect(store.state.count).toBe(1);
-    expect(m.text()).toBe('count=1,waiting=false');
+    expect(store.state.count).toBe(0);
+    expect(m.text()).toBe('count=0,waiting=false');
     expect(listeners).toEqual(subscribed);
   });
 

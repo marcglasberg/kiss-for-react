@@ -399,11 +399,17 @@ class Board {
 
 const boardStore = createStore<Board>({ initialState: Board.initialState });
 
+abstract class BoardAction extends KissAction<Board> {}
+
+class InitializeBoard extends BoardAction {
+  reduce() { return null; }
+}
+
 function resetBoard() {
   // kiss-for-react/event-not-spent-initially
-  // (In the initial state given to `createStore`, `new Store` or `logOut`)
+  // (In the initial state given to `createStore`, `new Store` or `store.reset`)
   // Fix (suggestion): Will replace `new Evt()` with `Evt.spent()`.
-  return boardStore.logOut({ initialState: new Board(new Evt()) });
+  return boardStore.reset({ initialState: new Board(new Evt()), resetAction: new InitializeBoard() });
 }
 
 // ===============================================================================================

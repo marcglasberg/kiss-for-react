@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Store, UserException } from '../src';
@@ -30,7 +31,7 @@ Bdd(feature)
       expect(attempts).toBeGreaterThan(1);
       expect(store.isWaiting(LoadValue)).toBe(true);
 
-      store.setShutDown(true);
+      await store.shutdown();
       const status = await promise;
 
       expect(status.isDispatchAborted).toBe(true);
@@ -64,7 +65,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(500);
       expect(action.runs).toBe(1);
 
-      store.setShutDown(true);
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       const status = await promise;
 
@@ -76,11 +77,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An attempt that is running when the store is shut down still changes the state if it succeeds.')
+  .scenario('An attempt that is running when the store is shut down cannot change the state even if it succeeds.')
   .given('An action with "retry = { maxRetries: -1 }", that takes 1000 millis to succeed.')
   .and('It is running an attempt.')
   .when('The store is shut down, and then the attempt succeeds.')
-  .then('The action completes normally, and changes the state.')
+  .then('The store ignores the result and the action finishes as aborted.')
   .run(async (_) => {
     jest.useFakeTimers();
     try {
@@ -90,21 +91,21 @@ Bdd(feature)
       const promise = store.dispatchAndWait(action);
 
       await jest.advanceTimersByTimeAsync(500);
-      store.setShutDown(true);
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       const status = await promise;
 
-      expect(status.isCompletedOk).toBe(true);
-      expect(store.state.value).toBe(1);
+      expect(status.isDispatchAborted).toBe(true);
+      expect(store.state.value).toBe(0);
     } finally {
       jest.useRealTimers();
     }
   });
 
 Bdd(feature)
-  .scenario('Turning the store back on does not resume the stopped retries.')
+  .scenario('Reset stops retries of earlier actions.')
   .given('An action with "unlimitedRetryCheckInternet = true", waiting to retry because there is no internet.')
-  .when('The store is shut down, and right away turned back on.')
+  .when('The store resets.')
   .then('The action is still aborted, and does not retry anymore.')
   .and('New actions can be dispatched, and retry as usual.')
   .run(async (_) => {
@@ -117,8 +118,7 @@ Bdd(feature)
       const promise = store.dispatchAndWait(action);
       await jest.advanceTimersByTimeAsync(3000);
 
-      store.setShutDown(true);
-      store.setShutDown(false);
+      await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
       const status = await promise;
       expect(status.isDispatchAborted).toBe(true);
 
@@ -154,7 +154,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(100);
       expect(action.runs).toBe(1);
 
-      store.setShutDown(true);
+      await store.shutdown();
       const status = await promise;
 
       expect(status.isDispatchAborted).toBe(true);

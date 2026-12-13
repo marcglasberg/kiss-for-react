@@ -112,7 +112,7 @@ export class Evt<T = true> {
  * same as the previous one.
  *
  * In the initial state, use `EvtState.spent()`, which never fires, so that nothing fires after
- * a `logOut` puts the initial state back. The `ClassPersistor` also restores an `EvtState` as
+ * a `reset` puts the initial state back. The `ClassPersistor` also restores an `EvtState` as
  * `EvtState.spent()`.
  *
  * ```ts

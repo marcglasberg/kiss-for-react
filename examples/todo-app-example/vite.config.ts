@@ -9,13 +9,4 @@ export default defineConfig({
     // copy of React in its node_modules. Dedupe so the app and the library share one React instance.
     dedupe: ['react', 'react-dom'],
   },
-  build: {
-    rolldownOptions: {
-      output: {
-        // Kiss's ClassPersistor (de)serializes the state by class name,
-        // so the minifier must not rename the classes.
-        keepNames: true,
-      },
-    },
-  },
 })

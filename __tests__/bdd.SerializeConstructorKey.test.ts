@@ -93,6 +93,7 @@ Bdd(feature)
   });
 
 class WordCounts {
+  static readonly typeName = 'WordCounts';
   constructor(readonly counts: Record<string, number>) {
   }
 }

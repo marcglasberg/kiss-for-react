@@ -284,8 +284,8 @@ Bdd(feature)
     expect(server.state.count).toBe(1);
     expect(client.state.count).toBeGreaterThan(1);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -311,7 +311,7 @@ Bdd(feature)
     await delayMillis(180);
     expect(server.state.count).toBe(2);
 
-    await server.dispose();
+    await server.shutdown();
   });
 
 Bdd(feature)
@@ -333,8 +333,8 @@ Bdd(feature)
     await client.dispatchAndWait(new Count(Poll.start));
     expect(client.state.count).toBe(1);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -354,8 +354,8 @@ Bdd(feature)
     await expect(client.dispatchAndWait(new ForgotCreatePollingAction())).rejects.toThrow("doesn't override createPollingAction()");
     expect(client.state.count).toBe(0);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -383,8 +383,8 @@ Bdd(feature)
     expect(onClient.attempts).toBe(4);
     expect(onClient.status.originalError).toBeInstanceOf(UserException);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -411,8 +411,8 @@ Bdd(feature)
     expect(onClient.internetChecks).toBeGreaterThan(1);
     expect(onClient.runs).toBeGreaterThan(1);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -430,8 +430,8 @@ Bdd(feature)
     await expect(client.dispatchAndWait(new SyncWithRetry())).rejects.toThrow('uses retry, but its reducer is SYNC');
     expect(client.state.count).toBe(0);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -456,8 +456,8 @@ Bdd(feature)
     expect(onClient.calls).toBe(3);
     expect(client.state.count).toBe(0);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -484,8 +484,8 @@ Bdd(feature)
 
     expect(() => server.dispatchSync(new AddDebouncedSync())).toThrow(StoreException);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -550,7 +550,7 @@ Bdd(feature)
       expect(store.state.count).toBe(42);
       expect(SyncCount.requests).toBe(1);
 
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -582,7 +582,7 @@ Bdd(feature)
     });
     await client.ready();
     expect(client.isServer).toBe(false);
-    await client.dispose();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -617,8 +617,8 @@ Bdd(feature)
     expect(client.isOnline).toBe(false);
     expect(clientSourcesStarted).toBe(2);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -635,9 +635,9 @@ Bdd(feature)
     expect(notServer.isServer).toBe(false);
     expect(client.isServer).toBe(false);
 
-    await server.dispose();
-    await notServer.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await notServer.shutdown();
+    await client.shutdown();
   });
 
 Bdd(feature)
@@ -654,11 +654,11 @@ Bdd(feature)
     const wait = server.waitCondition((state) => state.count === 99, { timeoutMillis: 10_000 });
     const rejected = wait.then(() => false, () => true);
 
-    await server.dispose();
+    await server.shutdown();
 
     expect(propDisposed).toBe(true);
     expect(await rejected).toBe(true);
-    expect(server.isDisposed).toBe(true);
+    expect(server.isShutdown).toBe(true);
   });
 
 Bdd(feature)
@@ -687,7 +687,7 @@ Bdd(feature)
       // No polling cycle was started: nothing is scheduled.
       expect(jest.getTimerCount()).toBe(0);
 
-      await server.dispose();
+      await server.shutdown();
     } finally {
       jest.useRealTimers();
     }
@@ -705,7 +705,7 @@ Bdd(feature)
     await delayMillis(180);
     expect(client.state.count).toBeGreaterThanOrEqual(3);
 
-    await client.dispose();
+    await client.shutdown();
     await delayMillis(60);
     const after = client.state.count;
     await delayMillis(60);
@@ -739,8 +739,8 @@ Bdd(feature)
     await client.dispatchAndWait(new StartClock());
     expect(client.prop('clock')).toBeDefined();
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 // Async action with unlimited retries, that adds 1 to the count, in an app that says there is
@@ -788,8 +788,8 @@ Bdd(feature)
     expect(client.state.count).toBe(0);
     expect(client.isWaiting(LoadOffline)).toBe(true);
 
-    await server.dispose();
-    await client.dispose();
+    await server.shutdown();
+    await client.shutdown();
   });
 
 // Async action with retry, that succeeds on the first try.
@@ -816,7 +816,7 @@ Bdd(feature)
     expect(action.attempts).toBe(0);
     expect(server.state.count).toBe(1);
 
-    await server.dispose();
+    await server.shutdown();
   });
 
 // Polling combined with retry, which is a developer error.
@@ -864,7 +864,7 @@ Bdd(feature)
       await expect(store.dispatchAndWait(new NegativeDebounce())).rejects.toThrow(StoreException);
       await expect(store.dispatchAndWait(new DebounceAndRetry())).rejects.toThrow(StoreException);
       expect(store.state.count).toBe(0);
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -914,5 +914,5 @@ Bdd(feature)
     await delayMillis(180);
     expect(server.state.count).toBe(1);
 
-    await server.dispose();
+    await server.shutdown();
   });

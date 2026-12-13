@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import {
@@ -633,9 +634,9 @@ Bdd(feature)
 // Clearing
 
 Bdd(feature)
-  .scenario('clearInternalActionProps releases the keys, removes the revisions, and stops the actions with a request in flight.')
+  .scenario('Reset releases the keys, removes the revisions, and stops the actions with a request in flight.')
   .given('The like was toggled twice, and the first request is in flight.')
-  .when('The internal action props are cleared.')
+  .when('The store resets with its current state.')
   .and('The like is toggled again.')
   .then('The new toggle sends its own request right away, with local-revision 1.')
   .and('When the old request finishes, the old action is aborted, without a follow-up request, and without calling onFinish.')
@@ -647,7 +648,7 @@ Bdd(feature)
     store.dispatch(old);
     store.dispatch(new ToggleLike('A', server));
 
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     const newer = new ToggleLike('A', server);
     store.dispatch(newer);
@@ -664,16 +665,16 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('After clearInternalActionProps, the server revision saved in the state is still used.')
+  .scenario('After a reset, the server revision saved in the state is still used.')
   .given('A push with server revision 20 was applied, and saved in the state.')
-  .when('The internal action props are cleared.')
+  .when('The store resets with its current state.')
   .and('A push with server revision 15 arrives.')
   .then('The push is ignored.')
   .run(async (_) => {
     const store = new Store<State>({ initialState: new State() });
 
     store.dispatch(new PushLike('A', true, { serverRevision: 20, localRevision: 1, deviceId: otherDevice() }));
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     store.dispatch(new PushLike('A', false, { serverRevision: 15, localRevision: 2, deviceId: otherDevice() }));
     expect(store.state.isLiked('A')).toBe(true);

@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Poll, Store } from '../src';
@@ -64,16 +65,12 @@ function pollValue(name: string): Poll {
 // Stops all polling in the given way.
 async function stopAllPolling(store: Store<State>, how: string): Promise<void> {
   switch (how) {
-    case 'clearInternalActionProps()':
-      store.clearInternalActionProps();
-      break;
-    case 'setShutDown(true), and then setShutDown(false)':
-      store.setShutDown(true);
+    case 'shutdown()':
+      await store.shutdown();
       await delayMillis(50);
-      store.setShutDown(false);
       break;
-    case 'logOut()':
-      await store.logOut({initialState: new State(''), throttle: 0, actionsThrottle: 1000});
+    case 'reset()':
+      await store.reset({ initialState: new State(''), resetAction: new NoOpResetAction() });
       break;
     default:
       throw new Error(`Unknown way: ${how}`);
@@ -87,12 +84,10 @@ Bdd(feature)
   .when('All polling is stopped with [How].')
   .then('After the action finishes, the polling does not start.')
   .and('The action finishes as aborted.')
-  .example(val('Poll', 'Poll.start'), val('How', 'clearInternalActionProps()'))
-  .example(val('Poll', 'Poll.start'), val('How', 'setShutDown(true), and then setShutDown(false)'))
-  .example(val('Poll', 'Poll.start'), val('How', 'logOut()'))
-  .example(val('Poll', 'Poll.runNowAndRestart'), val('How', 'clearInternalActionProps()'))
-  .example(val('Poll', 'Poll.runNowAndRestart'), val('How', 'setShutDown(true), and then setShutDown(false)'))
-  .example(val('Poll', 'Poll.runNowAndRestart'), val('How', 'logOut()'))
+  .example(val('Poll', 'Poll.start'), val('How', 'shutdown()'))
+  .example(val('Poll', 'Poll.start'), val('How', 'reset()'))
+  .example(val('Poll', 'Poll.runNowAndRestart'), val('How', 'shutdown()'))
+  .example(val('Poll', 'Poll.runNowAndRestart'), val('How', 'reset()'))
   .run(async (ctx) => {
     const store = new Store<State>({initialState: new State('bob'), logger: null});
     const counter = new Counter();
@@ -109,7 +104,7 @@ Bdd(feature)
     const ticks = counter.ticks;
 
     // Stops any polling left, so that its timers don't keep running after the test.
-    store.clearInternalActionProps();
+    await store.shutdown();
 
     expect(ticks).toBe(0);
     expect(status.isDispatchAborted).toBe(true);
@@ -117,7 +112,7 @@ Bdd(feature)
 
 Bdd(feature)
   .scenario('An action dispatched after all polling was stopped can start polling again.')
-  .given('All polling was stopped with clearInternalActionProps().')
+  .given('The store reset.')
   .when('An action that starts polling with [Poll], and whose before() is async, is dispatched.')
   .then('The polling starts, and ticks.')
   .example(val('Poll', 'Poll.start'))
@@ -125,11 +120,11 @@ Bdd(feature)
   .run(async (ctx) => {
     const store = new Store<State>({initialState: new State('bob'), logger: null});
     const counter = new Counter();
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     const status = await store.dispatchAndWait(new PollTicks(counter, pollValue(ctx.example.val('Poll'))));
     await delayMillis(150);
-    store.clearInternalActionProps();
+    await store.shutdown();
 
     expect(status.isCompletedOk).toBe(true);
     expect(counter.ticks).toBeGreaterThanOrEqual(3);

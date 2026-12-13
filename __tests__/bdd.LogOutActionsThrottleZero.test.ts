@@ -1,7 +1,7 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
-import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
+import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
 import { KissAction, Store } from '../src';
-import { delayMillis } from '../src/utils';
 
 reporter(new FeatureFileReporter());
 
@@ -23,86 +23,36 @@ class NeverFinishes extends KissAction<State> {
   }
 }
 
-/** An async action that calls logOut with the given `actionsThrottle`, and waits for it. */
-class LogOutFromAction extends KissAction<State> {
-  constructor(readonly actionsThrottle: number) {
-    super();
-  }
-
-  async reduce() {
-    await this.store.logOut({initialState: new State(0), throttle: 0, actionsThrottle: this.actionsThrottle});
-    return null;
-  }
-}
-
-// Returns 'settled' if the given promise settles within 500 ms, or 'still running' otherwise.
-function settlesWithin500ms(promise: Promise<any>): Promise<string> {
-  return Promise.race([
-    promise.then(() => 'settled', () => 'settled'),
-    delayMillis(500).then(() => 'still running'),
-  ]);
-}
-
 Bdd(feature)
-  .scenario('logOut does not wait for running actions when actionsThrottle is zero or negative.')
-  .given('A store with an action that never finishes.')
-  .when('We call logOut with no throttle, and an actionsThrottle of [Actions throttle] ms.')
-  .then('logOut finishes right away, without waiting for the action.')
-  .and('The store state is the initial-state.')
-  .example(val('Actions throttle', 0))
-  .example(val('Actions throttle', -1))
-  .run(async (ctx) => {
-    const store = new Store<State>({initialState: new State(5), logger});
+  .scenario('A reset can finish while an earlier action is still running.')
+  .given('An action that never completes.')
+  .when('The app resets the store.')
+  .then('The new state is available and the store no longer waits for the old action.')
+  .run(async () => {
+    const store = new Store<State>({ initialState: new State(5), logger });
     store.dispatch(new NeverFinishes());
     expect(store.isWaiting(NeverFinishes)).toBe(true);
 
-    const start = Date.now();
-    const result = await settlesWithin500ms(
-      store.logOut({initialState: new State(0), throttle: 0, actionsThrottle: ctx.example.val('Actions throttle')}));
-
-    expect(result).toBe('settled');
-    expect(Date.now() - start).toBeLessThan(100);
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     expect(store.state.count).toBe(0);
+    expect(store.isWaiting(NeverFinishes)).toBe(false);
   });
 
 Bdd(feature)
-  .scenario('An action can call logOut with an actionsThrottle of zero, and wait for it.')
-  .given('An action that calls logOut with no throttle and an actionsThrottle of 0 ms, and waits for it.')
-  .when('The action is dispatched, and we wait for it.')
-  .then('logOut finishes right away, even though the action calling it is still running.')
-  .and('The action finishes (as aborted, since it was dispatched before logOut).')
-  .and('The store state is the initial-state.')
-  .run(async (_) => {
-    const store = new Store<State>({initialState: new State(5), logger});
-    const action = new LogOutFromAction(0);
+  .scenario('A logout action can await reset without waiting for itself.')
+  .given('A logout action that returns null immediately after reset.')
+  .when('The caller waits for the logout action.')
+  .then('The store installs the initial state and marks the logout action as aborted.')
+  .run(async () => {
+    const store = new Store<State>({ initialState: new State(5), logger });
+    class Logout extends KissAction<State> {
+      async reduce() {
+        await this.store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
+        return null;
+      }
+    }
 
-    const start = Date.now();
-    const result = await settlesWithin500ms(store.dispatchAndWait(action));
-
-    expect(result).toBe('settled');
-    expect(Date.now() - start).toBeLessThan(100);
-    expect(action.status.isCompleted).toBe(true);
-    expect(action.status.isDispatchAborted).toBe(true);
-    expect(store.state.count).toBe(0);
-  });
-
-Bdd(feature)
-  .scenario('logOut still waits for running actions when actionsThrottle is positive, but at most actionsThrottle.')
-  .given('A store with an action that never finishes.')
-  .when('We call logOut with no throttle, and an actionsThrottle of 100 ms.')
-  .then('logOut finishes after about 100 ms.')
-  .and('The store state is the initial-state.')
-  .run(async (_) => {
-    const store = new Store<State>({initialState: new State(5), logger});
-    store.dispatch(new NeverFinishes());
-
-    const start = Date.now();
-    const result = await settlesWithin500ms(
-      store.logOut({initialState: new State(0), throttle: 0, actionsThrottle: 100}));
-    const elapsed = Date.now() - start;
-
-    expect(result).toBe('settled');
-    expect(elapsed).toBeGreaterThanOrEqual(90);
-    expect(elapsed).toBeLessThan(400);
+    const status = await store.dispatchAndWait(new Logout());
+    expect(status.isDispatchAborted).toBe(true);
     expect(store.state.count).toBe(0);
   });

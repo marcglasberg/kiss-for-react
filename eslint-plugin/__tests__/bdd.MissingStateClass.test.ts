@@ -37,6 +37,8 @@ Bdd(feature)
   .example(val('Import', "import * as kiss from 'kiss-for-react';"), val('Decorator', 'kiss.stateClass'), val('Types', true))
   .example(val('Import', "import { stateClass as state } from 'kiss-for-react';"), val('Decorator', 'state'), val('Types', false))
   .example(val('Import', "import * as kiss from 'kiss-for-react';"), val('Decorator', 'kiss.stateClass'), val('Types', false))
+  .example(val('Import', "import { stateClass as state } from 'kiss-for-react';"), val('Decorator', "state('Root')"), val('Types', true))
+  .example(val('Import', "import * as kiss from 'kiss-for-react/server';"), val('Decorator', "kiss.stateClass('Root')"), val('Types', false))
   .run(async (ctx) => {
     const code = `${ctx.example.val('Import')}
 class User { name = ''; }
@@ -80,6 +82,27 @@ Bdd(feature)
   });
 
 Bdd(feature)
+  .scenario('A re-exported named decorator marks the root state across files.')
+  .given('A state class with a named decorator and a user class in another file.')
+  .when('The linter checks the two files with type information.')
+  .then('The root class has an annotation and a saved name, and the nested class needs both.')
+  .run(async () => {
+    const files = {
+      'annotations.ts': `export { stateClass as mark } from 'kiss-for-react';`,
+      'user.ts': `export class User {}`,
+      'state.ts': `import { mark } from './annotations'; import { User } from './user';
+@mark('Root') export class State { readonly user = new User(); }`,
+    };
+    for (const rule of ['missing-state-class', 'missing-type-name']) {
+      const root = lint(rule, files['state.ts'], {filename: 'state.ts', files});
+      expect(root.messages).toEqual([]);
+      expect(root.typeErrors).toEqual([]);
+      const user = lint(rule, files['user.ts'], {filename: 'user.ts', files});
+      expect(user.messages.map(m => m.text)).toEqual(['User']);
+    }
+  });
+
+Bdd(feature)
   .scenario('A different decorator with the same name does not mark a Kiss state class.')
   .given('A local decorator named stateClass and a class used by a Kiss action.')
   .when('The optional annotation rule checks the class.')
@@ -91,7 +114,15 @@ Bdd(feature)
 function stateClass(target: Function) {}
 @stateClass class State {}
 class Action extends KissAction<State> { reduce() { return null; } }`;
-    expect(lint('missing-state-class', code, {types: ctx.example.val('Types') as boolean}).messages.map(m => m.text)).toEqual(['State']);
+    const options = {types: ctx.example.val('Types') as boolean};
+    expect(lint('missing-state-class', code, options).messages.map(m => m.text)).toEqual(['State']);
+    const named = `import { createStore } from 'kiss-for-react';
+function stateClass(name: string) { return (target: Function) => {}; }
+@stateClass('App') class State {}
+createStore({initialState: new State()});`;
+    for (const rule of ['missing-state-class', 'missing-type-name']) {
+      expect(lint(rule, named, options).messages.map(m => m.text)).toEqual(['State']);
+    }
   });
 
 Bdd(feature)

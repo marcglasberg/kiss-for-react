@@ -84,5 +84,5 @@ Bdd(feature)
     expect(store.state).toBe(0);
     expect(constructions).toBe(1);
     expect(store.isWaiting(BoundLoad)).toBe(false);
-    await store.dispose();
+    await store.shutdown();
   });

@@ -143,11 +143,13 @@ Bdd(feature)
   });
 
 class Item {
+  static readonly typeName = 'Item';
   constructor(readonly name: string) {
   }
 }
 
 class State {
+  static readonly typeName = 'State';
   constructor(readonly item: Item, readonly date: Date) {
   }
 }

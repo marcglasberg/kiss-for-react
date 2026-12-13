@@ -81,7 +81,7 @@ describe('Test deserialize', () => {
     expect(() => {
       Serializer.deserialize(serializedText, [SuperClassA, ClassA, ClassB]);
     }).toThrow('Class "ClassC" not found during deserialization. ' +
-      'You must register it with: "Serializer.registerClass(ClassC);"');
+      'Pass the class to Serializer.deserialize() or register it with Serializer.registerClasses().');
   });
 
   test('can deserialize for function style class definition', () => {
@@ -473,8 +473,8 @@ describe('Test class registry', () => {
     Serializer.clearRegisteredClasses();
   });
 
-  test('can registerClass', () => {
-    Serializer.registerClass(Person);
+  test('can register a single class with registerClasses', () => {
+    Serializer.registerClasses([Person]);
 
     const p = new Person(42);
     const serializedText = Serializer.serialize(p);
@@ -497,6 +497,6 @@ describe('Test clear operation', () => {
     expect(() => {
       Serializer.deserialize(serializedText);
     }).toThrow('Class "ClassB" not found during deserialization. ' +
-      'You must register it with: "Serializer.registerClass(ClassB);"');
+      'Pass the class to Serializer.deserialize() or register it with Serializer.registerClasses().');
   });
 });

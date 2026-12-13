@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* The state class rules now recognize both `@stateClass` and `@stateClass('TodoItem')`.
+* New opt-in rule `missing-type-name` checks each state class for a stable name
+  for `ClassPersistor`. It accepts a static `typeName` or a name in `@stateClass`
+  and warns if the two names differ.
+
+* `event-not-spent-initially` checks the initial state passed to `store.reset()`.
+  The rule ignores unrelated methods named `reset`.
+* `wait-condition-without-timeout` explains how resetting or shutting down the store
+  affects pending waits and conditional dispatches.
+
 * Added `function-action-return-types` (warning): return annotations on function-action
   reducers, getters, `abortReduce`, `shouldRetry`, and `createPollingAction`. Class actions
   are excluded. No speculative type annotations are inserted.

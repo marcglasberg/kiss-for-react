@@ -30,7 +30,7 @@ Feature: Function action execution features
   Scenario: Logout prevents an old function action from dispatching stale child work.
     Given A parent action waiting for a request and a stored resource with cleanup.
     When The store logs out before the parent request finishes and then disposes its resources.
-    Then Neither the old result nor child work changes the new session state, and resources are released.
+    Then Neither the old result nor child work changes the state after reset, and resources are released.
 
   Scenario: Cancellation interrupts unlimited retries and internet checks preserve their normal failure behavior.
     Given An action with unlimited retry and an action whose internet check fails.

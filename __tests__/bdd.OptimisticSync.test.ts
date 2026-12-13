@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { OptimisticSync, Poll, Store, StoreException, UserException } from '../src';
@@ -599,9 +600,9 @@ Bdd(feature)
 // Clearing
 
 Bdd(feature)
-  .scenario('clearInternalActionProps releases the keys, and stops the actions with a request in flight.')
+  .scenario('Reset releases the keys, and stops the actions with a request in flight.')
   .given('The like was toggled twice, and the first request is in flight.')
-  .when('The internal action props are cleared.')
+  .when('The store resets with its current state.')
   .and('The like is toggled again.')
   .then('The new toggle sends its own request right away.')
   .and('When the old request finishes, the old action is aborted.')
@@ -614,7 +615,7 @@ Bdd(feature)
     store.dispatch(old);
     store.dispatch(new ToggleLike('A', server));
 
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     const newer = new ToggleLike('A', server);
     store.dispatch(newer);

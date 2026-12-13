@@ -22,10 +22,10 @@ Feature: Lint: conditional-status-hook
     Then There is one error, and the fix replaces the expression with {Fixed}.
     And The fixed code compiles.
     Examples: 
-      | Code                                                                                      | Fixed                                                  |
-      | useIsWaiting(LoadUser) \|\| useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments)       | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
-      | useIsWaiting([LoadUser, LoadPosts]) \|\| useIsWaiting(LoadComments)                       | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
-      | useIsWaiting(LoadUser) \|\| (useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments))     | useIsWaiting([LoadUser, LoadPosts, LoadComments])      |
+      | Code                                                                                    | Fixed                                                 |
+      | useIsWaiting(LoadUser) \|\| useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments)     | useIsWaiting([LoadUser, LoadPosts, LoadComments])     |
+      | useIsWaiting([LoadUser, LoadPosts]) \|\| useIsWaiting(LoadComments)                     | useIsWaiting([LoadUser, LoadPosts, LoadComments])     |
+      | useIsWaiting(LoadUser) \|\| (useIsWaiting(LoadPosts) \|\| useIsWaiting(LoadComments))   | useIsWaiting([LoadUser, LoadPosts, LoadComments])     |
       | useIsWaiting(LoadUser, { scopeKey: id }) \|\| useIsWaiting(LoadPosts, { scopeKey: id }) | useIsWaiting([LoadUser, LoadPosts], { scopeKey: id }) |
 
   Scenario Outline: An array in a variable is spread into the new array, only when its type is known.
@@ -44,14 +44,14 @@ Feature: Lint: conditional-status-hook
     Then There is an error in {Reported}, saying to call each hook in its own line.
     And There is no fix.
     Examples: 
-      | Code                                                                   | Reported        |
-      | useIsWaiting(LoadUser) && useIsWaiting(LoadPosts)                      | useIsWaiting    |
-      | useIsWaiting(LoadUser) ?? useIsWaiting(LoadPosts)                      | useIsWaiting    |
-      | useIsWaiting(LoadUser) \|\| useIsFailed(LoadUser)                      | useIsFailed     |
+      | Code                                                                  | Reported        |
+      | useIsWaiting(LoadUser) && useIsWaiting(LoadPosts)                     | useIsWaiting    |
+      | useIsWaiting(LoadUser) ?? useIsWaiting(LoadPosts)                     | useIsWaiting    |
+      | useIsWaiting(LoadUser) \|\| useIsFailed(LoadUser)                     | useIsFailed     |
       | useIsWaiting(LoadUser, { scopeKey: id }) \|\| useIsWaiting(LoadPosts) | useIsWaiting    |
-      | isReady && useIsWaiting(LoadUser)                                      | useIsWaiting    |
-      | isReady ? useIsWaiting(LoadUser) : false                               | useIsWaiting    |
-      | isReady ? null : useExceptionFor(LoadUser)                             | useExceptionFor |
+      | isReady && useIsWaiting(LoadUser)                                     | useIsWaiting    |
+      | isReady ? useIsWaiting(LoadUser) : false                              | useIsWaiting    |
+      | isReady ? null : useExceptionFor(LoadUser)                            | useExceptionFor |
 
   Scenario: There is no fix when the expression has comments.
     Given A component with useIsWaiting(LoadUser) || /* posts */ useIsWaiting(LoadPosts).

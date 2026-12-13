@@ -110,10 +110,10 @@ Bdd(feature)
   .and('The store knows it is disposed.')
   .run(async (_) => {
     const store = createStore();
-    expect(store.isDisposed).toBe(false);
+    expect(store.isShutdown).toBe(false);
 
-    await store.dispose();
-    expect(store.isDisposed).toBe(true);
+    await store.shutdown();
+    expect(store.isShutdown).toBe(true);
 
     const status = await store.dispatchAndWait(new Tick());
     expect(status.isDispatchAborted).toBe(true);
@@ -132,7 +132,7 @@ Bdd(feature)
     await delayMillis(100);
     expect(store.state.count).toBeGreaterThan(2);
 
-    await store.dispose();
+    await store.shutdown();
     const count = store.state.count;
 
     await delayMillis(100);
@@ -156,7 +156,7 @@ Bdd(feature)
     store.setProp('o', 'text', { dispose });
     store.setProp('n', 42);
 
-    await store.dispose();
+    await store.shutdown();
 
     expect(disposable.disposed).toBe(1);
     expect(controller.signal.aborted).toBe(true);
@@ -184,7 +184,7 @@ Bdd(feature)
     store.dispatch(new StartClock());
     const interval = store.prop('clock');
 
-    await store.dispose();
+    await store.shutdown();
     expect(cleared).toEqual([interval]);
   });
 
@@ -201,7 +201,7 @@ Bdd(feature)
     store.setProp('a', asyncDisposable);
     store.setProp('b', 'value', { dispose: async () => { await delayMillis(20); optionFinished = true; } });
 
-    const promise = store.dispose();
+    const promise = store.shutdown();
     expect(asyncDisposable.finished).toBe(false);
     expect(optionFinished).toBe(false);
 
@@ -221,11 +221,11 @@ Bdd(feature)
     const disposable = new Disposable();
     store.setProp('d', disposable);
 
-    await store.dispose();
-    await store.dispose();
+    await store.shutdown();
+    await store.shutdown();
 
     expect(disposable.disposed).toBe(1);
-    expect(store.isDisposed).toBe(true);
+    expect(store.isShutdown).toBe(true);
   });
 
 Bdd(feature)
@@ -237,7 +237,7 @@ Bdd(feature)
   .run(async (_) => {
     const logs: string[] = [];
     const store = createStore({ logger: (obj) => logs.push(String(obj)) });
-    await store.dispose();
+    await store.shutdown();
 
     const disposable = new Disposable();
     store.setProp('late', disposable);
@@ -258,7 +258,7 @@ Bdd(feature)
     const onTimeout = jest.fn();
 
     store.dispatchWhen(new Tick(), (state) => state.count > 100, { timeoutMillis: 50, onTimeout });
-    await store.dispose();
+    await store.shutdown();
 
     await delayMillis(100);
     expect(onTimeout).not.toHaveBeenCalled();
@@ -266,10 +266,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Disposing the store pauses the persistor, and cancels its pending save.')
+  .scenario('Shutdown can discard a pending save.')
   .given('A store with a persistor with a throttle.')
   .and('The state changed twice, so that the second change is waiting for the throttle to be saved.')
-  .when('The store is disposed.')
+  .when('The app shuts down with persist set to false.')
   .then('The pending save is cancelled, and the state is not saved after the throttle.')
   .run(async (_) => {
     const persistor = new RecordingPersistor(100);
@@ -285,7 +285,7 @@ Bdd(feature)
     await delayMillis(10);
     expect(persistor.saved.length).toBe(1);
 
-    await store.dispose();
+    await store.shutdown({ persist: false });
 
     await delayMillis(200);
     expect(persistor.saved.length).toBe(1);
@@ -307,7 +307,7 @@ Bdd(feature)
     store.setProp('fails', 'value', { dispose: () => { throw error; } });
     store.setProp('other', other);
 
-    await expect(store.dispose()).resolves.toBeUndefined();
+    await expect(store.shutdown()).resolves.toBeUndefined();
 
     expect(observed.length).toBe(1);
     expect(observed[0].error).toBe(error);
@@ -329,7 +329,7 @@ Bdd(feature)
 
     store.setProp('fails', { async [Symbol.asyncDispose]() { await delayMillis(10); throw error; } });
 
-    await expect(store.dispose()).resolves.toBeUndefined();
+    await expect(store.shutdown()).resolves.toBeUndefined();
 
     expect(observed.length).toBe(1);
     expect(observed[0].error).toBe(error);
@@ -351,7 +351,7 @@ Bdd(feature)
     store1.setProp('d', disposable1);
 
     store1[Symbol.dispose]();
-    expect(store1.isDisposed).toBe(true);
+    expect(store1.isShutdown).toBe(true);
     expect(disposable1.disposed).toBe(1);
 
     const store2 = createStore();
@@ -359,7 +359,7 @@ Bdd(feature)
     store2.setProp('d', disposable2);
 
     await store2[Symbol.asyncDispose]();
-    expect(store2.isDisposed).toBe(true);
+    expect(store2.isShutdown).toBe(true);
     expect(disposable2.finished).toBe(true);
   });
 
@@ -376,10 +376,10 @@ Bdd(feature)
       await using usingStore = createStore();
       store = usingStore;
       store.setProp('d', disposable);
-      expect(store.isDisposed).toBe(false);
+      expect(store.isShutdown).toBe(false);
     }
 
-    expect(store.isDisposed).toBe(true);
+    expect(store.isShutdown).toBe(true);
     expect(disposable.finished).toBe(true);
   });
 
@@ -393,9 +393,9 @@ Bdd(feature)
     const store = createStore({ logger: (obj) => logs.push(String(obj)) });
     store.setProp('res', 'fails', { dispose: () => Promise.reject(Symbol('Dispose failed')) });
 
-    await expect(store.dispose()).resolves.toBeUndefined();
+    await expect(store.shutdown()).resolves.toBeUndefined();
 
-    expect(store.isDisposed).toBe(true);
+    expect(store.isShutdown).toBe(true);
     expect(store.props.size).toBe(0);
     expect(logs.some(log => log.includes(`'res'`) && log.includes('threw an error'))).toBe(true);
   });

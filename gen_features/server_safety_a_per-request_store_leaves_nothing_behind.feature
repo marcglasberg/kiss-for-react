@@ -8,7 +8,7 @@ Feature: Server safety: a per-request store leaves nothing behind
 
   Scenario Outline: The timers of the action features are cleared when the server store is disposed.
     Given Fake timers that count the pending timers, and a store where <Feature> left a timer pending.
-    When The store is disposed.
+    When The store shuts down and saves any pending changes.
     Then No timer is pending anymore.
     And The feature does not run after the disposal, even after its time passes.
     Examples: 

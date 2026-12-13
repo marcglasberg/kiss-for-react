@@ -1,3 +1,11 @@
+import { setHiddenProperty } from './Esserializer/general';
+import { StoreException } from './StoreException';
+
+type StateClass = abstract new (...args: any[]) => any;
+type StateClassDecorator = (target: StateClass, context?: {
+  addInitializer(initializer: (this: StateClass) => void): void;
+}) => void;
+
 /**
  * Optional class decorator that declares that a class belongs to application state.
  *
@@ -10,7 +18,11 @@
  * this decorator on detected state classes, including nested classes. Enable TypeScript
  * type information in ESLint to detect state classes across files.
  *
- * This decorator does not change the class, freeze objects, or add runtime metadata.
+ * Use `@stateClass` to mark a class without changing it. Use `@stateClass('User')`
+ * to also give it a stable name for ClassPersistor and Serializer. This replaces
+ * `static readonly typeName = 'User';`. If you use both, the names must match.
+ * You still need to supply the class when reading saved data.
+ *
  * It supports modern TypeScript class decorators and legacy `experimentalDecorators`.
  * Your application's compiler must support decorator syntax. Applications that do not
  * use this decorator need no decorator configuration.
@@ -22,12 +34,39 @@
  *
  * @example
  * ```ts
- * @stateClass
+ * @stateClass('User')
  * class User {
  *   constructor(public readonly name: string) {}
  * }
  * ```
  */
-export function stateClass(_target: abstract new (...args: any[]) => any, _context?: unknown): void {
-  // A declaration for readers and lint tools; preserve the original class.
+export function stateClass(target: StateClass, context?: unknown): void;
+export function stateClass(name: string): StateClassDecorator;
+export function stateClass(targetOrName: StateClass | string, _context?: unknown): void | StateClassDecorator {
+  if (typeof targetOrName === 'function') return;
+  const name = targetOrName;
+  return (target, context) => {
+    // Modern decorators run before static fields. Legacy decorators run after them.
+    if (context) context.addInitializer(function () { setTypeName(this, name); });
+    else setTypeName(target, name);
+  };
+}
+
+function setTypeName(target: StateClass, name: string) {
+  validateTypeName(target, name);
+  if (Object.prototype.hasOwnProperty.call(target, 'typeName')) {
+    const current = Reflect.get(target, 'typeName');
+    if (current !== name)
+      throw new StoreException(
+        `Class "${target.name}" has conflicting names. @stateClass('${name}') and static typeName "${current}" must match.`);
+    return;
+  }
+  setHiddenProperty(target, 'typeName', name);
+}
+
+/** @internal */
+export function validateTypeName(target: {name: string}, name: string): void {
+  if (typeof name !== 'string' || name.length === 0 || name.startsWith('@'))
+    throw new StoreException(
+      `The saved name of class "${target.name}" must be a non-empty string that does not start with "@".`);
 }

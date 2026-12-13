@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Poll, Store } from '../src';
@@ -45,7 +46,7 @@ async function withFakeTimers(store: Store<State>, test: () => Promise<void>) {
   try {
     await test();
   } finally {
-    store.setShutDown(true);
+    await store.shutdown();
     jest.useRealTimers();
   }
 }
@@ -269,12 +270,12 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props, or disposing the store, cancels the waiting ticks.')
+  .scenario('Resetting or shutting down the store cancels the waiting ticks.')
   .given('An action that is polling, and a tick is waiting for the app to be focused.')
-  .when('clearInternalActionProps is called (or the store is disposed), and then the app is focused again.')
+  .when('The store resets or shuts down, and then the app is focused again.')
   .then('The tick does not run.')
-  .example(val('How', 'clearInternalActionProps'))
-  .example(val('How', 'dispose'))
+  .example(val('How', 'reset'))
+  .example(val('How', 'shutdown'))
   .run(async (ctx) => {
     const store = new Store<State>({ initialState: new State(0), logger: logger });
     await withFakeTimers(store, async () => {
@@ -283,8 +284,10 @@ Bdd(feature)
       await elapse(100);
       expect(store.state.count).toBe(1);
 
-      if (ctx.example.val('How') === 'dispose') await store.dispose();
-      else store.clearInternalActionProps();
+      if (ctx.example.val('How') === 'shutdown') await store.shutdown();
+      else {
+        await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
+      }
 
       store.setFocused(true);
       expect(store.state.count).toBe(1);
@@ -346,5 +349,5 @@ Bdd(feature)
     const action = new Count(Poll.start);
     (action as any)[ctx.example.val('Option') as string] = 'yes';
     expect(() => store.dispatch(action)).toThrow(/pollOnlyWhen/);
-    await store.dispose();
+    await store.shutdown();
   });

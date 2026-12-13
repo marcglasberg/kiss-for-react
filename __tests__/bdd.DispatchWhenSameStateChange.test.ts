@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
 import { KissAction, Store } from '../src';
@@ -195,18 +196,18 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A logOut dispatched by a dispatchWhen action cancels the next ones met by the same state change.')
+  .scenario('A reset dispatched by a dispatchWhen action cancels the next ones met by the same state change.')
   .given('A dispatchWhen that logs out when the cash is at least 100.')
   .and('A dispatchWhen that logs a text when the cash is at least 100.')
   .when('The cash is set to 100.')
   .then('The log out cancels the second dispatchWhen, which is not dispatched.')
   .run(async (_) => {
     // Given:
-    let logOutPromise: Promise<void> | undefined;
+    let resetPromise: Promise<void> | undefined;
 
     class LogOut extends KissAction<St> {
       reduce() {
-        logOutPromise = this.store.logOut({ initialState });
+        resetPromise = this.store.reset({ initialState, resetAction: new NoOpResetAction() });
         return null;
       }
     }
@@ -217,7 +218,7 @@ Bdd(feature)
 
     // When:
     store.dispatch(new SetCash(100));
-    await logOutPromise;
+    await resetPromise;
 
     // Then:
     expect(store.state.log).toEqual([]);

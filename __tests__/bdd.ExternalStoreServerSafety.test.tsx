@@ -161,14 +161,14 @@ Bdd(feature)
     expect(html).toBe('<span>3</span>');
     expect(jest.getTimerCount()).toBe(0);
 
-    await store.dispose();
+    await store.shutdown();
     expect(jest.getTimerCount()).toBe(0);
   });
 
 Bdd(feature)
   .scenario('The timers of the action features are cleared when the server store is disposed.')
   .given('Fake timers that count the pending timers, and a store where <Feature> left a timer pending.')
-  .when('The store is disposed.')
+  .when('The store shuts down and saves any pending changes.')
   .then('No timer is pending anymore.')
   .and('The feature does not run after the disposal, even after its time passes.')
   .example(val('Feature', 'polling'))
@@ -223,16 +223,21 @@ Bdd(feature)
     const savedBefore = persistor.saved.length;
 
     // When:
-    await store.dispose();
+    await store.shutdown();
 
     // Then:
     expect(jest.getTimerCount()).toBe(0);
+    const savedAtShutdown = persistor.saved.length;
+    if (feature === 'a persistor with a throttle') {
+      expect(savedAtShutdown).toBe(savedBefore + 1);
+      expect(persistor.saved[savedBefore]).toBe(store.state);
+    }
 
     await jest.advanceTimersByTimeAsync(10_000);
     expect(jest.getTimerCount()).toBe(0);
     expect(store.state.count).toBe(countBefore);
     expect(onTimeout).not.toHaveBeenCalled();
-    expect(persistor.saved.length).toBe(savedBefore);
+    expect(persistor.saved.length).toBe(savedAtShutdown);
     for (const error of rejected) expect(error).toBeInstanceOf(AbortDispatchException);
   });
 
@@ -252,7 +257,7 @@ Bdd(feature)
     const store = createStore();
     const finish = new Deferred<void>();
     const load = new Load(finish.promise);
-    store.dispatch(load);
+    const result = store.dispatchAndWait(load);
 
     const pending: Promise<unknown> =
       (wait === 'waitCondition') ? store.waitCondition((state) => state.count >= 1, { timeoutMillis: 5000 })
@@ -261,16 +266,16 @@ Bdd(feature)
             : store.waitActionType(Load, { timeoutMillis: 5000 });
     expect(jest.getTimerCount()).toBeGreaterThan(0);
 
-    await store.dispose();
+    await store.shutdown();
 
     await expect(pending).rejects.toBeInstanceOf(AbortDispatchException);
-    await expect(pending).rejects.toThrow('The store was disposed, so the wait was aborted.');
+    await expect(pending).rejects.toThrow('The store was shut down, so the wait was aborted.');
     expect(jest.getTimerCount()).toBe(0);
 
-    // The action that was running still finishes, but the store is disposed and shut down.
+    // The original dispatch still settles. Shutdown prevents starting a new wait.
     finish.resolve();
-    await store.waitAllActions([], { timeoutMillis: 0 });
-    expect(store.isDisposed).toBe(true);
+    expect((await result).isDispatchAborted).toBe(true);
+    expect(store.isShutdown).toBe(true);
   });
 
 Bdd(feature)
@@ -287,7 +292,7 @@ Bdd(feature)
     await Promise.resolve();
     expect(store.isWaiting(WaitForTen)).toBe(true);
 
-    await store.dispose();
+    await store.shutdown();
 
     expect((await status).isDispatchAborted).toBe(true);
     expect(store.isFailed(WaitForTen)).toBe(false);
@@ -316,7 +321,7 @@ Bdd(feature)
     expect(observed[0].error).toBeInstanceOf(ReferenceError);
     expect(observed[0].action).toBeNull();
     expect(store.state.count).toBe(0);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -338,6 +343,6 @@ Bdd(feature)
     expect(html).toBe('<span>0</span>');
     expect(jest.getTimerCount()).toBeGreaterThan(0);
 
-    await store.dispose();
+    await store.shutdown();
     expect(jest.getTimerCount()).toBe(0);
   });

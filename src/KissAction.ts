@@ -4,6 +4,25 @@ import { AbortDispatchException, kissAbort, StoreException } from "./StoreExcept
 import { UserException } from "./UserException";
 import { describeValue, isPlainObject } from "./utils";
 
+class ActionAbortedByStoreResetOrShutdownException extends AbortDispatchException {
+  constructor() {
+    super('The store was reset or shut down after this action was dispatched.');
+    this.name = 'ActionAbortedByStoreResetOrShutdownException';
+  }
+}
+
+// Reset and shutdown block access to the store for all previously dispatched actions.
+// Even completed actions need this check because callbacks can still use their helpers.
+/** @internal */
+export class StoreResetOrShutdownGuard {
+  triggered = false;
+  resetFailure?: { error: unknown };
+
+  throwIfTriggered(): void {
+    if (this.triggered) throw new ActionAbortedByStoreResetOrShutdownException();
+  }
+}
+
 /**
  * A SYNC reducer can return:
  * - `St`: A new state, changed synchronously.
@@ -121,7 +140,7 @@ export abstract class KissAction<St> {
    * `super.before()` when you override it. For example, the internet check of `checkInternet`
    * is done by the store, before it calls `before()`.
    *
-   * Note the `after()` method always runs, even if the `before()` method throws an exception.
+   * Note the `after()` method runs even if `before()` throws.
    */
   protected before(): void | Promise<void> {
   }
@@ -216,17 +235,18 @@ export abstract class KissAction<St> {
    * Using `store.forceInternetOnOffSimulation` is also useful during tests, for testing what
    * happens when you have no internet connection. And since it's tied to the store, it
    * automatically resets when the store is recreated.
+   *
+   * @visibleForTesting
    */
   get internetOnOffSimulation(): boolean | null {
     return this.store.forceInternetOnOffSimulation();
   }
 
   /**
-   * The `after()` method MAY be implemented by the action. If implemented, it runs after the
-   * `before()`, after `reduce()`, and after `wrapError()`.
+   * The `after()` method MAY be implemented by the action. If implemented, it runs after
+   * the `before()`, after `reduce()`, and after `wrapError()`.
    *
-   * The `after()` method is always synchronous, and it will always be called when the action is
-   * dispatched, even if errors were thrown by `before` or `reduce`.
+   * The `after()` method is synchronous. It runs even if `before` or `reduce` throws.
    */
   protected after(): void {
   }
@@ -415,7 +435,6 @@ export abstract class KissAction<St> {
    * Dispatches an action to the Redux store.
    */
   protected dispatch(action: KissAction<St>): void {
-    this._markAsChildren([action]);
     this.store.dispatch(action);
   }
 
@@ -437,7 +456,7 @@ export abstract class KissAction<St> {
    * stops being checked. In this case, `onTimeout` is called if you provided it. Otherwise, the
    * timeout is logged with `Store.log()`. To wait with NO timeout, pass `{ timeoutMillis: 0 }`
    * (or -1, or `Infinity`), but note that while it waits, the condition runs on every state change.
-   * A `logOut()` cancels the `dispatchWhen`s that are still waiting: their action is not
+   * A `reset()` cancels the `dispatchWhen`s that are still waiting: their action is not
    * dispatched, and their `onTimeout` is not called.
    *
    * ```ts
@@ -456,7 +475,6 @@ export abstract class KissAction<St> {
       onTimeout?: () => void
     }
   ): void {
-    this._markAsChildren([action]);
     this.store.dispatchWhen(action, condition, options);
   }
 
@@ -469,7 +487,6 @@ export abstract class KissAction<St> {
    * Usage: `await this.dispatchAndWait(new MyAction())`.
    */
   protected dispatchAndWait(action: KissAction<St>): Promise<ActionStatus> {
-    this._markAsChildren([action]);
     return this.store.dispatchAndWait(action);
   }
 
@@ -485,7 +502,6 @@ export abstract class KissAction<St> {
    * See `Store.dispatchAll`.
    */
   protected dispatchAll(actions: KissAction<St>[]): KissAction<St>[] {
-    this._markAsChildren(actions);
     return this.store.dispatchAll(actions);
   }
 
@@ -509,7 +525,6 @@ export abstract class KissAction<St> {
    * See `Store.dispatchAndWaitAll`.
    */
   protected dispatchAndWaitAll(actions: KissAction<St>[]): Promise<KissAction<St>[]> {
-    this._markAsChildren(actions);
     return this.store.dispatchAndWaitAll(actions);
   }
 
@@ -527,7 +542,6 @@ export abstract class KissAction<St> {
    * `errorObserver`, so they can't swallow it or convert it.
    */
   protected dispatchSync(action: KissAction<any>): void {
-    this._markAsChildren([action]);
     return this.store.dispatchSync(action);
   }
 
@@ -549,6 +563,7 @@ export abstract class KissAction<St> {
    */
   protected get store(): Store<St> {
     if (this._store === null) throw new StoreException('Store not set in action');
+    this._storeResetOrShutdownGuard.throwIfTriggered();
     return this._store;
   }
 
@@ -589,6 +604,10 @@ export abstract class KissAction<St> {
    * See also: `prop`, `props`, `disposeProp` and `disposeProps`.
    */
   protected setProp<V>(key: unknown, value: V, options?: SetPropOptions<V>): void {
+    if (this._store && this._storeResetOrShutdownGuard.triggered) {
+      void this._store._disposeValue(key, value, options?.dispose);
+      throw new ActionAbortedByStoreResetOrShutdownException();
+    }
     this.store.setProp(key, value, options);
   }
 
@@ -777,7 +796,7 @@ export abstract class KissAction<St> {
    * is at most one record per action class. With a `scopeKey`, there is one record per key
    * that failed: for example, one per user whose `LoadUser` failed. A record is removed when an
    * action of the same type and key is dispatched again, by `clearExceptionFor`, or by
-   * `clearAllExceptions` (which `clearInternalActionProps`, `logOut` and the shutdown of the
+   * `clearAllExceptions` (which `reset` and the shutdown of the
    * store call). So, when a `scopeKey` can take many values, remember that the failures that
    * are never retried stay in memory until one of those is called.
    *
@@ -885,8 +904,7 @@ export abstract class KissAction<St> {
    * Clears the failures of all action types, so that `isFailed` is `false` and `exceptionFor`
    * is `null` for all of them. Same as `store.clearAllExceptions()`.
    *
-   * You rarely need this, since `clearInternalActionProps()`, `logOut()` and the shutdown of
-   * the store already call it.
+   * Kiss also clears failures when you reset or shut down the store.
    */
   clearAllExceptions(): void {
     return this.store.clearAllExceptions();
@@ -1026,32 +1044,19 @@ export abstract class KissAction<St> {
 
   /**
    * For Kiss internal use only.
-   * How many times `store.clearInternalActionProps()` had been called when this action was
+   * How many times `store._clearInternalActionProps()` had been called when this action was
    * dispatched. If it's called again later, the action stops retrying.
    * @internal
    */
   _clearCountAtDispatch: number = 0;
 
-  /**
-   * For Kiss internal use only.
-   * How many times `store.logOut()` had been called when this action was dispatched. If it's
-   * called again later, the result of this action is discarded when it finishes.
-   * @internal
-   */
-  _logOutCountAtDispatch: number = 0;
+  /** @internal */
+  _storeResetOrShutdownGuard!: StoreResetOrShutdownGuard;
 
-  /**
-   * For Kiss internal use only.
-   * When this action is dispatched by another action (with `this.dispatch` and similar), it's
-   * the `_logOutCountAtDispatch` of that other action. If `store.logOut()` was called after
-   * that other action was dispatched, the store doesn't accept this action. Otherwise, `null`.
-   * @internal
-   */
-  _parentLogOutCount: number | null = null;
-
-  // Marks the given actions as dispatched by this action. See `_parentLogOutCount`.
-  private _markAsChildren(actions: KissAction<any>[]): void {
-    for (const action of actions) action._parentLogOutCount = this._logOutCountAtDispatch;
+  /** @internal */
+  _finishObsolete(failure: { error: any } | null): void {
+    this._changeStatus({isDispatchAborted: true, originalError: new ActionAbortedByStoreResetOrShutdownException()});
+    this._resolvePromise(failure);
   }
 
   /**
@@ -1136,9 +1141,7 @@ export abstract class KissAction<St> {
    * }
    * ```
    *
-   * To remove all debounce locks at once, call `removeAllDebounceLocks()`. Alternatively,
-   * `store.clearInternalActionProps()` removes them together with the information kept for the
-   * other action features, which is useful during logout.
+   * To remove all debounce locks at once, call `removeAllDebounceLocks()`.
    *
    * Notes:
    * - It should not be combined with `retry`, nor used in an `OptimisticCommand`.
@@ -1327,8 +1330,7 @@ export abstract class KissAction<St> {
    * - It works with both SYNC and ASYNC reducers. Even SYNC reducers can be affected, when an
    *   ASYNC `before` (or the internet check of `checkInternet`) makes an older action reach
    *   its reducer after a newer one was dispatched.
-   * - `store.clearInternalActionProps()` forgets the keys. The actions dispatched after it
-   *   don't make the ones dispatched before it old.
+   * - Resetting or shutting down the store clears the keys.
    */
   ignoreOld: boolean = false;
 
@@ -1621,9 +1623,7 @@ export abstract class KissAction<St> {
    *
    * Note: Expired locks are removed, to prevent memory leaks.
    *
-   * To remove all throttle locks at once, call `removeAllThrottleLocks()`. Alternatively,
-   * `store.clearInternalActionProps()` removes them together with the information kept for the
-   * other action features, which is useful during logout.
+   * To remove all throttle locks at once, call `removeAllThrottleLocks()`.
    *
    * Notes:
    * - The throttle period starts when the action is dispatched, not when it finishes. With
@@ -1875,9 +1875,7 @@ export abstract class KissAction<St> {
    *   to remove the key used by that action, so the next dispatch for that key can run
    *   immediately.
    * - Call `removeAllFreshKeys()` from your action to clear all keys, and let all actions run
-   *   again as if nothing was fresh. This is probably useful during logout or similar
-   *   scenarios. Alternatively, `store.clearInternalActionProps()` clears them together with
-   *   the information kept for the other action features.
+   *   again as if nothing was fresh.
    *
    * Expired keys are removed automatically, so you usually do not need to worry about old
    * entries.
@@ -2253,10 +2251,7 @@ export abstract class KissAction<St> {
    *   you show a spinner as soon as the action is dispatched. You can also check
    *   `isWaitingInSequentialQueue` on the action itself.
    *
-   * - Calling `store.clearInternalActionProps()` (or `store.setShutDown(true)`) discards the
-   *   actions waiting in all queues, as if a failed action had discarded them. The actions that
-   *   are running keep running, but actions dispatched after that start new queues, and don't
-   *   wait for them.
+   * - Resetting or shutting down the store discards all waiting actions.
    *
    * ## Combining with other features
    *
@@ -2354,8 +2349,7 @@ export abstract class KissAction<St> {
   /**
    * Returns `true` if this sequential action was aborted because a previous action in the
    * same queue failed and returned `true` from `discardQueueOnError()`, or because the queues
-   * were reset with `store.clearInternalActionProps()` (or `store.setShutDown(true)`) while it
-   * was waiting.
+   * were discarded by `store.reset()` or `store.shutdown()` while it was waiting.
    */
   get wasDiscardedFromSequentialQueue(): boolean {
     return this._wasDiscardedFromSequentialQueue;
@@ -2425,8 +2419,8 @@ export abstract class KissAction<St> {
    *
    * To stop all polling at once (for example, on logout), without dispatching `Poll.stop` for
    * each key, call `stopAllPolling()` from any action. Polling also stops when you call
-   * `store.clearInternalActionProps()`, or `store.logOut()`, or when the store is shut down
-   * with `store.setShutDown(true)`, and is not restarted if you later turn the shutdown off.
+   * `store.reset()`, or when the store is shut down
+   * with `store.shutdown()`.
    *
    * Stopping polling, in any of these ways or with `Poll.stop`, also stops the actions with
    * `Poll.start` or `Poll.runNowAndRestart` that were dispatched before, but had not started
@@ -2917,8 +2911,8 @@ export abstract class KissAction<St> {
    *   runs once, and if it throws, the action fails with that error right away, without
    *   retrying. See the `server` option of `createStore`.
    *
-   * - Calling `store.clearInternalActionProps()` (for example, on logout), or shutting down the
-   *   store with `store.setShutDown(true)`, stops the retries. The action is then aborted with
+   * - `store.reset()` and `store.shutdown()`
+   *   stop the retries. The action is then aborted with
    *   an `AbortDispatchException`, so it doesn't fail.
    *
    * - If the `before` method throws an error, the retry will NOT happen.
@@ -3111,8 +3105,8 @@ export abstract class KissAction<St> {
    * - In a server store (created with `server: true`, for server-side rendering), the internet
    *   is not checked (the server counts as online), the reducer runs once, and if it throws,
    *   the action fails with that error right away. See the `server` option of `createStore`.
-   * - Calling `store.clearInternalActionProps()` (for example, on logout), or shutting down the
-   *   store with `store.setShutDown(true)`, stops the retries. The action is then aborted with
+   * - `store.reset()` and `store.shutdown()`
+   *   stop the retries. The action is then aborted with
    *   an `AbortDispatchException`, so it doesn't fail.
    * - Make sure your `before` method does not throw an error, or the retry will NOT happen.
    *
@@ -3366,7 +3360,7 @@ export abstract class KissAction<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitActionCondition(
     //
@@ -3480,8 +3474,6 @@ export abstract class KissAction<St> {
    * `waitActionType` - Waits until an action of a given type is NOT in progress.
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
-   *
-   * You should only use this method in tests.
    */
   waitAllActions(
     actions: KissAction<St>[] | null,
@@ -3604,7 +3596,7 @@ export abstract class KissAction<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitActionType(
     actionType: ActionType<KissAction<St>>,
@@ -3717,7 +3709,7 @@ export abstract class KissAction<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitAllActionTypes(
     actionTypes: readonly ActionType<KissAction<any>>[],
@@ -3835,12 +3827,13 @@ export abstract class KissAction<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
+  /** @visibleForTesting */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }
@@ -4211,8 +4204,9 @@ export class ActionStatus {
    *   methods, or returned by its `wrapError` or by the `errorObserver`. This includes a
    *   `sequential` action discarded from its queue, and an `ignoreOld` action that became old.
    *
-   * Note in the last case the action was dispatched and finished (the `after` method ran),
-   * but in the other cases it was never dispatched (`isDispatched` is `false`).
+   * In the last case the action was dispatched and finished. In the earlier cases
+   * it was never dispatched (`isDispatched` is `false`). An action still running
+   * when `store.reset()` or `store.shutdown()` starts also finishes as aborted, skipping any pending `after`.
    */
   readonly isDispatchAborted: boolean;
 
@@ -4262,10 +4256,11 @@ export class ActionStatus {
 
   /**
    * Returns true only if the action has completed executing, either with or without errors.
-   * If this is true, the 'after' method already ran.
+   * The action finished `after()`, or Kiss skipped `after()` because of `store.reset()` or `store.shutdown()`.
    */
   get isCompleted(): boolean {
-    return this.hasFinishedMethodAfter;
+    return this.hasFinishedMethodAfter ||
+      (this.isDispatchAborted && this.originalError instanceof ActionAbortedByStoreResetOrShutdownException);
   }
 
   /**
@@ -4294,12 +4289,9 @@ export class ActionStatus {
   }
 
   /**
-   * Returns true only if the action has completed (the 'after' method already ran), but either
-   * the 'before' or the 'reduce' methods have thrown an error. If this is true, it indicates that
-   * the reducer could NOT complete, and could not return a value to change the state.
-   *
-   * Note this is also true when the action was aborted by throwing an
-   * `AbortDispatchException`. In that case, `isDispatchAborted` is also true.
+   * True when the action completed with an error, including an
+   * `AbortDispatchException`. After `store.reset()` or `store.shutdown()`, the action
+   * finishes with `isDispatchAborted` set even if Kiss skipped `after()`.
    */
   get isCompletedFailed(): boolean {
     return this.isCompleted && (this.originalError != null);
@@ -4559,8 +4551,7 @@ export class ActionStatus {
  * `false` for it. The command then gives up right away: it rolls back (if `shouldRollback` says
  * so), reloads (if `shouldReload` says so), and fails with that error.
  *
- * `store.clearInternalActionProps()` (which is also called by `store.setShutDown(true)`) stops
- * the retries, which is useful on logout. A command waiting to retry is aborted right away, and
+ * Shutting down the store stops retries. A command waiting to retry is aborted right away, and
  * a command whose server call is running is aborted if that call fails (if it succeeds, the
  * server response is applied as usual). It's aborted with an `AbortDispatchException`, so it
  * doesn't fail, and doesn't show errors. It also doesn't roll back the optimistic value, and
@@ -4863,9 +4854,10 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
       // If retry is on, only this call is retried, keeping the optimistic state in place.
       serverResponse = await this._sendCommandWithRetryIfNeeded(optimistic);
     } catch (error) {
-      // When the command stopped retrying because `clearInternalActionProps()` was called (for
+      // When the command stopped retrying because `_clearInternalActionProps()` was called (for
       // example, on logout), it doesn't roll back and doesn't reload, since that would change
       // the state of the next user. It's aborted, so it doesn't fail, and doesn't show errors.
+      this._storeResetOrShutdownGuard.throwIfTriggered();
       if (this._hasStoppedRetrying) throw error;
 
       // When the command was aborted, its result is ignored, so it doesn't roll back and
@@ -4894,6 +4886,7 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
 
     // When the command was aborted while its server call ran, its result is ignored, so it
     // doesn't apply the server response, and doesn't reload. The store finishes it silently.
+    this._storeResetOrShutdownGuard.throwIfTriggered();
     this.abortSignal.throwIfAborted();
 
     // Applies the server response, if any. This is outside the `try` above, because the command
@@ -4975,14 +4968,14 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
         // When `dispatchSync` threw because the command is ASYNC, its result is ignored, so
         // there's no point retrying.
         if (this._isDiscardedByDispatchSync) throw error;
-        // When `clearInternalActionProps()` was called (for example, on logout), stops retrying.
+        // When `_clearInternalActionProps()` was called (for example, on logout), stops retrying.
         if (this.store._wereInternalActionPropsCleared(this)) throw this._stopRetrying();
         this._retry.attempts++;
         if (this._retry.attempts > this._retry.maxRetries) throw error;
         // The command can give up on some errors (`shouldRetry`).
         if (!this.shouldRetry(error, this._retry.attempts)) throw error;
         try {
-          // It also stops waiting right away when `clearInternalActionProps()` is called.
+          // It also stops waiting right away when `_clearInternalActionProps()` is called.
           // And when the command is aborted, in which case it keeps the abort error.
           await this.store._waitRetryDelay(this, this._nextRetryDelay());
         } catch (waitError) {
@@ -4993,7 +4986,7 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
     }
   }
 
-  // True if the command stopped retrying because `clearInternalActionProps()` was called.
+  // True if the command stopped retrying because `_clearInternalActionProps()` was called.
   private _hasStoppedRetrying = false;
 
   private _stopRetrying(): AbortDispatchException {
@@ -5285,8 +5278,7 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
  *
  * ## Clearing
  *
- * `store.clearInternalActionProps()` (which is also called by `store.setShutDown(true)`)
- * releases all keys at once, which is useful on logout. The dispatches made from then on take
+ * A store reset or shutdown releases all keys. The dispatches made from then on take
  * the key again, and send their own requests. An action whose request was in flight when the
  * keys were released stops when that request finishes: it doesn't send follow-up requests,
  * doesn't apply the server response, and doesn't call `onFinish`. It's aborted with an
@@ -5486,7 +5478,7 @@ export abstract class OptimisticSync<St, T = any> extends KissAction<St> {
    * Note `onFinish` is called in both success and failure scenarios. On success, it runs only
    * after the state is stable for this key. On failure, it runs immediately after the request
    * fails (there is no further stabilization or follow-up). It's not called when the action is
-   * aborted, or when `store.clearInternalActionProps()` released the key.
+   * aborted, or when a store reset or shutdown released the key.
    *
    * Important: The key is released *before* `onFinish` runs. This means new dispatches for the
    * same key may start a new request while `onFinish` is still running.
@@ -5628,7 +5620,7 @@ export abstract class OptimisticSync<St, T = any> extends KissAction<St> {
         // Sends the value, and gets the server response (may be null or undefined).
         const serverResponse = await this.sendValueToServer(sentValue);
 
-        // The keys were released by `store.clearInternalActionProps()` while the request was
+        // The keys were released by `store._clearInternalActionProps()` while the request was
         // in flight (for example, on logout). So, stop here.
         if (!this.store._hasOptimisticSyncKey(this)) throw this._clearedError();
 
@@ -5910,13 +5902,11 @@ let _deviceId: number | undefined = undefined;
  *
  * ## Clearing
  *
- * `store.clearInternalActionProps()` (which is also called by `store.setShutDown(true)`)
- * releases all keys, and removes all the revisions kept for them (local-revisions, and the
- * server revisions that are not in the state), which is useful on logout. An action whose
- * request was in flight when the keys were released stops when that request finishes: it
- * doesn't send follow-up requests, doesn't apply the server response, and doesn't call
- * `onFinish`. It's aborted with an `AbortDispatchException`, so it doesn't fail, and doesn't
- * show errors.
+ * A store reset or shutdown releases all keys and removes the revisions kept outside the
+ * state. An action whose request was in flight when the keys were released stops when
+ * that request finishes: it doesn't send follow-up requests, doesn't apply the server
+ * response, and doesn't call `onFinish`. It's aborted with an `AbortDispatchException`,
+ * so it doesn't fail, and doesn't show errors.
  *
  * ## Aborting
  *
@@ -6119,7 +6109,7 @@ export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St>
    *
    * Saving the server revision in the state is what lets the app ignore stale pushes even after
    * the revisions kept by Kiss are lost, for example, when the app restarts with a persisted
-   * state, or after `store.clearInternalActionProps()`.
+   * state, or after a store reset or shutdown.
    *
    * ```ts
    * getServerRevisionFromState(state: State, key: any) { return state.revisionOf(key) ?? -1; }
@@ -6196,7 +6186,7 @@ export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St>
     this._informedServerRevision = value;
 
     // Only while this dispatch sends the requests. Otherwise, the key may have been released by
-    // `store.clearInternalActionProps()`, and the revision would belong to the previous user.
+    // `store._clearInternalActionProps()`, and the revision would belong to the previous user.
     if (!this.store._hasOptimisticSyncKey(this)) return;
 
     const known = this._revisionOf(this._key);
@@ -6222,7 +6212,7 @@ export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St>
    * Note `onFinish` is called in both success and failure scenarios. On success, it runs only
    * after the state is stable for this key. On failure, it runs immediately after the request
    * fails (there is no further stabilization or follow-up). It's not called when the action is
-   * aborted, or when `store.clearInternalActionProps()` released the key.
+   * aborted, or when a store reset or shutdown released the key.
    *
    * Important: The key is released *before* `onFinish` runs. This means new dispatches for the
    * same key may start a new request while `onFinish` is still running.
@@ -6316,7 +6306,7 @@ export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St>
         const serverResponse = await this.sendValueToServer(
           sentValue, sentLocalRevision, OptimisticSyncWithPush.deviceId());
 
-        // The keys were released by `store.clearInternalActionProps()` while the request was
+        // The keys were released by `store._clearInternalActionProps()` while the request was
         // in flight (for example, on logout). So, stop here.
         if (!this.store._hasOptimisticSyncKey(this)) throw this._clearedError();
 
@@ -6558,9 +6548,8 @@ function _revisionOf(store: Store<any>, key: any, serverRevisionFromState: numbe
  * })));
  * ```
  *
- * To reset the revisions shared with `OptimisticSyncWithPush` (for example, on logout), call
- * `store.clearInternalActionProps()`, which is also called by `store.setShutDown(true)`. The
- * server revisions you saved in the state are kept, and still used.
+ * `store.reset()` clears the revisions shared with `OptimisticSyncWithPush`.
+ * Shutting down the store keeps the server revisions saved in the state.
  *
  * Notes:
  * - This class should be used alone. It can't be combined with any other feature: dispatching

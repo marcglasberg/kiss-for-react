@@ -86,7 +86,7 @@ if (reactVersion.startsWith('18.')) {
       expect(store.isWaiting(LoadName)).toBe(false);
       expect(store.isFailed(Fail)).toBe(true);
       expect(store.exceptionFor(Fail)?.message).toBe('failed');
-      await store.dispose();
+      await store.shutdown();
     });
 
   Bdd(feature)

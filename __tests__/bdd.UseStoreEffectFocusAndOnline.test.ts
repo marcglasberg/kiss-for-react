@@ -59,7 +59,7 @@ Bdd(feature)
     expect(store.state.text).toBe('online');
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -85,7 +85,7 @@ Bdd(feature)
     expect(log).toEqual([]);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -115,7 +115,7 @@ Bdd(feature)
     expect(log).toEqual([ctx.example.val('Expected')]);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -157,7 +157,7 @@ Bdd(feature)
     expect(onlineSource.starts).toBe(1);
     await unmount(renderer);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -186,7 +186,7 @@ Bdd(feature)
     await signal(store, 'online', true);
     expect(log).toEqual([]);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -226,7 +226,7 @@ Bdd(feature)
     expect(log).toEqual(['mount', 'focus']);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -251,7 +251,7 @@ Bdd(feature)
     expect(log).toEqual(['focus:B']);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -279,7 +279,7 @@ Bdd(feature)
     expect(log).toEqual(['focus']);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -305,7 +305,7 @@ Bdd(feature)
     expect(log).toEqual(['focus']);
 
     await unmount(renderer);
-    await store.dispose();
+    await store.shutdown();
   });
 
 // ---------------------------------------------------------------------------------------------

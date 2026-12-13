@@ -17,7 +17,7 @@ function newStore<St>(initialState: St): Store<St> {
 // Every deferred response is resolved and every action is awaited before assertions.
 // Disposal also runs when an assertion reports one of the defects under investigation.
 afterEach(async () => {
-  await Promise.all(stores.splice(0).map(store => store.dispose()));
+  await Promise.all(stores.splice(0).map(store => store.shutdown()));
 });
 
 class SaveNumber extends OptimisticSync<number, number> {

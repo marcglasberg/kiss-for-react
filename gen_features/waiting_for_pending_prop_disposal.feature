@@ -34,15 +34,16 @@ Feature: Waiting for pending prop disposal
     Then The store disposal waits for both cleanups.
     And The dependency closes only after the second cleanup finishes, and then the store disposal completes.
     Examples: 
-      | Operation                               |
-      | store.disposeProp, before store.dispose |
-      | store.dispose                           |
+      | Operation                                |
+      | store.disposeProp, before store.shutdown |
+      | store.shutdown                           |
 
-  Scenario: Disposing the store waits for the resource cleanup that logOut started.
+  Scenario: Disposing the store waits for the resource cleanup that reset started.
     Given A store has an injected dependency and a resource with asynchronous cleanup.
-    And A logOut that disposes the props started the resource cleanup, which has not finished.
+    And A reset that disposes the props started the resource cleanup, which has not finished.
     When The store is disposed before the resource cleanup finishes.
     Then The store disposal stays pending, and the dependency stays open.
+    And The reset rejects because the store was disposed.
     And After the resource cleanup finishes, the dependency closes and the store disposal completes.
 
   Scenario: Disposing the store waits for a resource cleanup that fails, and reports its error.

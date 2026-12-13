@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { afterEach, beforeEach, expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Persistor, Poll, Store, UserException } from '../src';
@@ -75,7 +76,7 @@ Bdd(feature)
     await advance(MAX - 1000);
     expect(action.runs).toBe(7);
 
-    store.setShutDown(true);
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -122,7 +123,7 @@ Bdd(feature)
     await advance(MAX - 1000);
     expect(store.state).toBe(2);
 
-    store.setShutDown(true);
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -155,26 +156,20 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A logOut throttle larger than about 24.8 days is capped at about 24.8 days.')
-  .given('A store.')
-  .when('We log out with a throttle of 30 days.')
-  .then('The logOut doesn\'t finish within one second.')
-  .and('The logOut finishes when about 24.8 days have passed.')
-  .run(async (_) => {
-    // Given
-    const store = new Store<number>({initialState: 5, logger});
-
-    // When
-    let finished = false;
-    store.logOut({initialState: 0, throttle: 30 * DAY, actionsThrottle: 0})
-      .then(() => { finished = true; });
-
-    // Then
+  .scenario('Reset stops a retry that is waiting for the longest possible delay.')
+  .given('An action that fails and schedules a retry in 30 days.')
+  .when('The store resets and 30 days pass.')
+  .then('The action does not run again.')
+  .run(async () => {
+    const store = new Store<number>({ initialState: 5, logger });
+    const action = new AlwaysFails(30 * DAY);
+    store.dispatch(action);
     await advance(1000);
-    expect(finished).toBe(false);
+    expect(action.runs).toBe(1);
 
-    await advance(MAX - 1000);
-    expect(finished).toBe(true);
+    await store.reset({ initialState: 0, resetAction: new NoOpResetAction() });
+    await advance(30 * DAY);
+    expect(action.runs).toBe(1);
     expect(store.state).toBe(0);
   });
 

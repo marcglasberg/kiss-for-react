@@ -14,12 +14,14 @@ Feature: Lint: missing-state-class
     When The state rules and the optional annotation rule check the classes.
     Then The annotated class is checked for immutability and only its nested class needs an annotation.
     Examples: 
-      | Import                                                | Decorator       | Types |
-      | import { stateClass } from 'kiss-for-react';          | stateClass      | true  |
-      | import { stateClass as state } from 'kiss-for-react'; | state           | true  |
-      | import * as kiss from 'kiss-for-react';               | kiss.stateClass | true  |
-      | import { stateClass as state } from 'kiss-for-react'; | state           | false |
-      | import * as kiss from 'kiss-for-react';               | kiss.stateClass | false |
+      | Import                                                | Decorator               | Types |
+      | import { stateClass } from 'kiss-for-react';          | stateClass              | true  |
+      | import { stateClass as state } from 'kiss-for-react'; | state                   | true  |
+      | import * as kiss from 'kiss-for-react';               | kiss.stateClass         | true  |
+      | import { stateClass as state } from 'kiss-for-react'; | state                   | false |
+      | import * as kiss from 'kiss-for-react';               | kiss.stateClass         | false |
+      | import { stateClass as state } from 'kiss-for-react'; | state('Root')           | true  |
+      | import * as kiss from 'kiss-for-react/server';        | kiss.stateClass('Root') | false |
 
   Scenario: Nested state classes are found across files without annotations.
     Given A store, root state, user and address in separate files, and a cyclic state reference.
@@ -30,6 +32,11 @@ Feature: Lint: missing-state-class
     Given An annotated state with no store, and its user class in another file.
     When The user file is linted with type information.
     Then The user is checked for immutability and needs its own annotation.
+
+  Scenario: A re-exported named decorator marks the root state across files.
+    Given A state class with a named decorator and a user class in another file.
+    When The linter checks the two files with type information.
+    Then The root class has an annotation and a saved name, and the nested class needs both.
 
   Scenario Outline: A different decorator with the same name does not mark a Kiss state class.
     Given A local decorator named stateClass and a class used by a Kiss action.

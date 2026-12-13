@@ -2,6 +2,7 @@ import { ActionType, AbstractActionType, resolveActionType, resolveActionTypes }
 import { UserException } from './UserException';
 import { PersistAction, Persistor } from './Persistor';
 import {
+  StoreResetOrShutdownGuard,
   ActionStatus,
   AsyncReducer,
   AsyncReducerResult,
@@ -49,7 +50,7 @@ type PollingCycle = {
 /**
  * A function that disposes the value of a store prop, given to `setProp` as the `dispose`
  * option. For example, `clearInterval` for an interval. It may return a promise, which
- * `store.dispose()` waits for.
+ * `store.shutdown()` waits for.
  */
 export type PropDispose<V = any> = (value: V) => unknown;
 
@@ -59,10 +60,10 @@ export type PropDispose<V = any> = (value: V) => unknown;
 export interface SetPropOptions<V = any> {
   /**
    * How to dispose the value, when the prop is disposed (with `disposeProp`, `disposeProps`
-   * or `store.dispose()`), or when it's replaced by `setProp` with the same key. It gets the
+   * or `store.shutdown()`), or when it's replaced by `setProp` with the same key. It gets the
    * value. For example, `{ dispose: clearInterval }` for an interval, or
    * `{ dispose: (unsubscribe) => unsubscribe() }` for an unsubscribe function. It may return a
-   * promise, which `store.dispose()` waits for.
+   * promise, which `store.shutdown()` waits for.
    *
    * Without it, Kiss disposes the value by its type (see `setProp`). Timers and functions need
    * it, since Kiss can't tell them from other numbers and functions.
@@ -71,7 +72,7 @@ export interface SetPropOptions<V = any> {
 }
 
 /**
- * Selects the props to dispose, for `disposeProps` and `logOut`. Gets the key and the value
+ * Selects the props to dispose, for `disposeProps`. Gets the key and the value
  * of each prop, and returns `true` for the ones to dispose.
  */
 export type PropPredicate = (key: unknown, value: unknown) => boolean;
@@ -116,7 +117,7 @@ interface ConstructorParams<St> {
    * });
    * ```
    *
-   * `store.dispose()` disposes the configuration, if it has a `[Symbol.asyncDispose]()`,
+   * `store.shutdown()` disposes the configuration, if it has a `[Symbol.asyncDispose]()`,
    * `[Symbol.dispose]()` or `dispose()` method.
    */
   configuration?: (store: Store<St>) => unknown;
@@ -150,9 +151,9 @@ interface ConstructorParams<St> {
    * }
    * ```
    *
-   * `store.dispose()` disposes the dependencies, if they have a `[Symbol.asyncDispose]()`,
+   * `store.shutdown()` disposes the dependencies, if they have a `[Symbol.asyncDispose]()`,
    * `[Symbol.dispose]()` or `dispose()` method. They are disposed after the props, and before
-   * the configuration. `logOut` keeps them, since they belong to the app, and not to the user.
+   * the configuration. `reset` keeps them, since they belong to the app, and not to the user.
    */
   dependencies?: (store: Store<St>) => unknown;
 
@@ -443,7 +444,7 @@ interface ConstructorParams<St> {
    *
    * Give a source to use something else. It gets a `setFocused` function to call whenever the
    * value changes (and right away, with the current value, if it knows it), and returns a
-   * function that stops listening, called by `store.dispose()`. For example, in React Native:
+   * function that stops listening, called by `store.shutdown()`. For example, in React Native:
    *
    * ```ts
    * import { AppState } from 'react-native';
@@ -473,7 +474,7 @@ interface ConstructorParams<St> {
    * Give a source to use something else, like `NetInfo` in React Native, or a ping to your own
    * server. It gets a `setOnline` function to call whenever the value changes (and right away,
    * with the current value, if it knows it), and returns a function that stops listening,
-   * called by `store.dispose()`:
+   * called by `store.shutdown()`:
    *
    * ```ts
    * import NetInfo from '@react-native-community/netinfo';
@@ -504,7 +505,7 @@ interface ConstructorParams<St> {
    *   await store.dispatchAndWait(new LoadData());
    *   return store.state;
    * } finally {
-   *   await store.dispose();
+   *   await store.shutdown();
    * }
    * ```
    *
@@ -524,7 +525,7 @@ interface ConstructorParams<St> {
    *
    * Everything else is the same, and the validations of the features still run, so an action
    * class that is wrong on the client is also wrong on the server. The store still has to be
-   * disposed with `store.dispose()` after rendering, since the props, the pending waits and
+   * disposed with `store.shutdown()` after rendering, since the props, the pending waits and
    * the dependencies are not affected by this option.
    *
    * Don't set it in the store the components use (the one given to the `StoreProvider`), not
@@ -543,7 +544,7 @@ interface ConstructorParams<St> {
 /**
  * A source of the focus or online signal of the app (see `focusSource` and `onlineSource` in
  * `createStore`). It gets a function to call with the new value whenever it changes, and may
- * return a function that stops listening, called when the store is disposed.
+ * return a function that stops listening, called when the store shuts down.
  */
 export type AppSignalSource = (set: (value: boolean) => void) => (() => void) | void;
 
@@ -564,10 +565,10 @@ export function createStore<St>(params: ConstructorParams<St>): Store<St> {
 // prototype at the end of this file, only if the runtime has the symbols (older ones don't).
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export interface Store<St> {
-  /** Same as `dispose()`, without waiting for the async disposals. For `using store = ...`. */
+  /** Same as `shutdown()`, without waiting for the async disposals. For `using store = ...`. */
   [Symbol.dispose](): void;
 
-  /** Same as `dispose()`. For `await using store = ...`. */
+  /** Same as `shutdown()`. For `await using store = ...`. */
   [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -909,6 +910,8 @@ export class Store<St> {
    * store.setFocused(false); // The user went to another tab.
    * store.setFocused(true);  // The user came back: `onFocus` callbacks run.
    * ```
+   *
+   * @visibleForTesting
    */
   setFocused(isFocused: boolean | null): void {
     this._focus.set(isFocused);
@@ -925,6 +928,8 @@ export class Store<St> {
    *
    * See also `forceInternetOnOffSimulation`, which only affects the action features, and takes
    * precedence over this for them.
+   *
+   * @visibleForTesting
    */
   setOnline(isOnline: boolean | null): void {
     this._online.set(isOnline);
@@ -1002,82 +1007,17 @@ export class Store<St> {
 
   private _state: St;
 
-  // When true, no actions can be dispatched.
-  private _shutDown: boolean = false;
+  private _shutdownPromise: Promise<void> | null = null;
+  private _storeResetOrShutdownGuard = new StoreResetOrShutdownGuard();
+  private _resetting = false;
 
-  /**
-   * Set this to `true` when you want to abort any new actions that are dispatched.
-   * Note this will not stop async actions already running, but you can wait for them to finish:
-   *
-   * ```ts
-   * await store.waitAllActions(null, {
-   *   timeoutMillis: 5000,
-   *   completeImmediately: true
-   * }).catch((error) => { });
-   * ```
-   *
-   * Set this back to `false` to restart the store accepting new action dispatches.
-   *
-   * Shutting down the store also calls `clearInternalActionProps()`, which, for example, stops
-   * all polling (see `KissAction.poll`), and stops the actions that retry. The polling and the
-   * retries are not restarted when you set this back to `false`.
-   */
-  public setShutDown(shutDown: boolean) {
-    this._shutDown = shutDown;
-    if (shutDown) this.clearInternalActionProps();
+  private _throwIfResetting(): void {
+    if (this._resetting) throw new StoreException('Cannot dispatch an action while reset() is in progress.');
   }
 
-  // How many `logOut` calls are running. While a logOut is running, no actions can be
-  // dispatched, but this is kept apart from `_shutDown`, so that a store shut down by the app,
-  // before or during logOut, stays shut down after it.
-  private _logOutsRunning = 0;
-
-  // True only while `logOut` dispatches the action that changes the store state to the
-  // initial-state. That's the only dispatch allowed while a logOut is running, or while the
-  // store is shut down. It's set back to false as soon as that action starts (see
-  // `_processDispatch`), so that the actions dispatched while it runs (by the `stateObserver`,
-  // the `actionObserver`, or `dispatchWhen`) are not accepted.
-  private _isApplyingLogOutState = false;
-
-  private _isShutDown(): boolean {
-    if (this._isApplyingLogOutState) return false;
-    return this._shutDown || this._disposed || (this._logOutsRunning > 0);
-  }
-
-  // How many times `clearInternalActionProps()` was called. An action dispatched before the last
+  // How many times `_clearInternalActionProps()` was called. An action dispatched before the last
   // call stops retrying. See `KissAction._clearCountAtDispatch`.
   private _clearCount = 0;
-
-  // How many times `logOut()` was called. The result of an action dispatched before the last call
-  // is discarded, and so are the actions it dispatches. See `KissAction._logOutCountAtDispatch`.
-  private _logOutCount = 0;
-
-  // True if a `logOut()` was called after the action was dispatched.
-  private _wasDispatchedBeforeLogOut(action: KissAction<St>): boolean {
-    return action._logOutCountAtDispatch !== this._logOutCount;
-  }
-
-  // The error of an action dispatched before a `logOut()`, when it finishes.
-  private static _logOutDiscardError(): AbortDispatchException {
-    return kissAbort('The action was dispatched before logOut, so its result was discarded.');
-  }
-
-  // Called when the reducer of the action finishes. If a `logOut()` was called after the action
-  // was dispatched, throws, so that the action is aborted, instead of changing the state of the
-  // next user.
-  private _throwIfDispatchedBeforeLogOut(action: KissAction<St>): void {
-    if (this._wasDispatchedBeforeLogOut(action)) throw Store._logOutDiscardError();
-  }
-
-  // Returns true (and logs it) if the action is being dispatched, with `this.dispatch` and
-  // similar, by an action that was dispatched before a `logOut()`. In this case the store
-  // doesn't accept it, since it belongs to the previous user.
-  private _isDispatchedByActionBeforeLogOut(action: KissAction<St>): boolean {
-    const parentCount = action._parentLogOutCount;
-    if (parentCount === null || parentCount === this._logOutCount) return false;
-    Store._logLazy(() => `Can't dispatch action ${action} because it was dispatched by an action that was dispatched before logOut.`);
-    return true;
-  }
 
   // The functions that end the waits of the actions waiting to retry. See `_waitRetryDelay`.
   private _retryWaitEnders = new Set<() => void>();
@@ -1089,14 +1029,14 @@ export class Store<St> {
     for (const end of enders) end();
   }
 
-  // The error of an action that stopped retrying because `clearInternalActionProps()` was called.
+  // The error of an action that stopped retrying because `_clearInternalActionProps()` was called.
   private static _clearedRetryError(): AbortDispatchException {
     return kissAbort('The internal action props were cleared, so the action stopped retrying.');
   }
 
   /**
    * For Kiss internal use only.
-   * Returns true if `clearInternalActionProps()` was called (for example, by shutting down the
+   * Returns true if `_clearInternalActionProps()` was called (for example, by shutting down the
    * store) after the action was dispatched, so that the action must stop retrying.
    * @internal
    */
@@ -1107,7 +1047,7 @@ export class Store<St> {
   /**
    * For Kiss internal use only.
    * Waits for the delay before the action retries. Throws an `AbortDispatchException` if
-   * `clearInternalActionProps()` was called (for example, by shutting down the store) after
+   * `_clearInternalActionProps()` was called (for example, by shutting down the store) after
    * the action was dispatched, either before or during the wait, so that it stops retrying.
    * Also throws it if the action uses `ignoreOld`, and became old, since the result of the
    * retry would be ignored anyway.
@@ -1138,61 +1078,9 @@ export class Store<St> {
     throwIfMustStop();
   }
 
-  /**
-   * Clears the information the store keeps for the action features, so that actions dispatched
-   * from now on behave as if no action had been dispatched before. This is useful during logout,
-   * to stop the effects of the actions of the previous user, and to make sure they don't
-   * affect the next user. It's also called when the store is shut down (see `setShutDown`).
-   *
-   * It does the following:
-   * - Removes all `fresh` keys, so the next dispatches run even if the data was still fresh.
-   *   Otherwise, after logging in again, loading the new user's data could be aborted.
-   * - Removes all `throttle` locks, for the same reason.
-   * - Removes all `debounce` locks. Actions still waiting for their debounce period finish right
-   *   away, without running their reducer.
-   * - Stops all polling (see `KissAction.poll`).
-   * - Discards the actions waiting in all `sequential` queues. They are aborted without running,
-   *   like when a failed action discards its queue (see `discardQueueOnError()`). Actions
-   *   dispatched from now on start new queues, and don't wait for the actions still running.
-   * - Stops the actions that retry, with `retry` or `unlimitedRetryCheckInternet`, so that they
-   *   don't keep retrying for the previous user. An action waiting to retry is aborted right
-   *   away, and an action running an attempt is aborted if that attempt fails (if it succeeds,
-   *   it changes the state as usual). They are aborted with an `AbortDispatchException`, so they
-   *   don't fail, and don't show errors. This also releases their non-reentrant keys. The same
-   *   goes for an `OptimisticCommand` with `retry`, which then doesn't roll back its optimistic
-   *   value, and doesn't reload.
-   * - Releases all `OptimisticSync` and `OptimisticSyncWithPush` keys, so the next dispatches
-   *   send their own requests. An action whose request is in flight stops when that request
-   *   finishes, without sending follow-up requests, and is aborted with an
-   *   `AbortDispatchException`.
-   * - Removes the revisions that `OptimisticSyncWithPush` and `ServerPush` keep for each key.
-   *   The server revisions you saved in the state are kept, and still used.
-   * - Forgets the `ignoreOld` keys. The actions dispatched from now on don't make the ones
-   *   dispatched before old.
-   * - Clears the failures of all actions (see `clearAllExceptions()`), so that `isFailed` is
-   *   `false` and `exceptionFor` is `null` for all action types. The new user doesn't see the
-   *   errors of the previous one.
-   *
-   * Note:
-   * - Actions that are already running keep running, and still change the state when they
-   *   finish. For example, an action that started loading the data of the previous user before
-   *   the logout can still put that data into the state after the logout. To avoid that, use
-   *   `logOut()`, which also discards the result of the actions dispatched before it.
-   * - It doesn't affect `nonReentrant` actions or `OptimisticCommand`s, since their keys belong to
-   *   the actions that are running, and are released when those actions finish.
-   *
-   * Usage:
-   *
-   * ```ts
-   * class Logout extends KissAction<State> {
-   *   reduce() {
-   *     this.store.clearInternalActionProps();
-   *     return State.initialState();
-   *   }
-   * }
-   * ```
-   */
-  clearInternalActionProps(): void {
+  // During store reset or shutdown, pending actions can no longer update the store.
+  // Cleanup notifies status listeners once after clearing both waits and failures.
+  private _clearInternalActionProps(): void {
     this._removeAllFreshKeys();
     this._removeAllThrottleLocks();
     this._removeAllDebounceLocks();
@@ -1201,7 +1089,7 @@ export class Store<St> {
     this._removeAllOptimisticSyncKeys();
     this._clearCount++;
     this._stopAllRetries();
-    this.clearAllExceptions();
+    this._failedActions.clear();
   }
 
   /**
@@ -1226,6 +1114,8 @@ export class Store<St> {
    * Note the simulation takes precedence over the action's `hasInternet()` method, even if you
    * override it. To simulate the connection for a single action, override its
    * `internetOnOffSimulation` getter instead.
+   *
+   * @visibleForTesting
    */
   public forceInternetOnOffSimulation: () => boolean | null = () => null;
 
@@ -1280,7 +1170,7 @@ export class Store<St> {
    * `AbortDispatchException`), its error is added here, indexed by the action type, together
    * with the action's `scopeKey`. Only the type, the key and the error are kept, not the action.
    * A failure is removed when an action of the same type and `scopeKey` is dispatched again,
-   * by `clearExceptionFor`, or by `clearAllExceptions` (which `clearInternalActionProps` calls).
+   * by `clearExceptionFor`, or by `clearAllExceptions`.
    *
    * Use `isFailed`, `exceptionFor` and `clearExceptionFor` to know if you should display
    * some error message due to an action failure.
@@ -1324,13 +1214,12 @@ export class Store<St> {
 
   // Rejects the `waitCondition`s and `waitActionCondition`s (which also serve `waitAllActions`,
   // `waitActionType` etc.) that are still waiting, with an `AbortDispatchException`, and cancels
-  // their timeouts. Called by `dispose()`, after `_cancelAllDispatchWhen()` removed the
-  // `dispatchWhen` entries from `_waitConditions`, so that only real waits are left.
-  private _abortAllWaits(): void {
+  // their timeouts. Cancel pending dispatchWhen entries first.
+  private _abortAllWaits(reason: string): void {
     const waits = [...this._waitConditions, ...this._waitActionConditions];
     this._waitConditions = [];
     this._waitActionConditions = [];
-    for (const wait of waits) wait.reject(kissAbort('The store was disposed, so the wait was aborted.'));
+    for (const wait of waits) wait.reject(kissAbort(reason));
   }
 
   /**
@@ -1379,7 +1268,7 @@ export class Store<St> {
   // The actions with `Poll.start` or `Poll.runNowAndRestart` that were dispatched, but have not
   // started polling yet (because they are still in an async `before()`, for example). If their
   // polling key is stopped (`Poll.stop`), or all polling is stopped (`stopAllPolling()`,
-  // `clearInternalActionProps()`) before they start, they are aborted, so that they don't start
+  // `_clearInternalActionProps()`) before they start, they are aborted, so that they don't start
   // polling later. An action leaves the set when it reaches the polling reducer, or when it's
   // aborted. Actions that finish before that are collected, since this is a weak set.
   private readonly _pendingPollingStarts = new WeakSet<KissAction<St>>();
@@ -1398,17 +1287,14 @@ export class Store<St> {
 
   // The store props (see `setProp`), in the order they were set, and the `dispose` option of
   // the ones that have one.
-  private readonly _props = new Map<unknown, unknown>();
+  private _props = new Map<unknown, unknown>();
   private readonly _propDisposers = new Map<unknown, PropDispose>();
 
   // The async disposals of props that are still running: the ones started by `disposeProp`,
-  // `disposeProps`, `logOut`, a `setProp` that replaced a value, and `dispose()` itself.
-  // `dispose()` waits for all of them, so that the dependencies and the configuration are
+  // `disposeProps`, `reset`, a `setProp` that replaced a value, and `shutdown()` itself.
+  // `shutdown()` waits for all of them, so that the dependencies and the configuration are
   // closed only after the resources that may use them. Each one removes itself when it settles.
   private readonly _pendingDisposals = new Set<Promise<void>>();
-
-  // True after `dispose()` was called. A disposed store doesn't accept actions or props.
-  private _disposed = false;
 
   // The environment, the configuration and the dependencies (see `ConstructorParams`). The
   // last two are created by factories, in the constructor.
@@ -1440,7 +1326,7 @@ export class Store<St> {
   private readonly _stateObserver?: (action: KissAction<St>, prevState: St, newState: St, error: any, dispatchCount: number) => void;
 
   /**
-   * You can use `store.mocks` to mock actions. You should use this for testing purposes, only.
+   * Use `store.mocks` to mock actions in tests.
    *
    * To mock actions and their reducers, use `store.mocks.add(actionType, mockFunction)`
    * multiple times, one for each **action type** you want to mock.
@@ -1482,9 +1368,16 @@ export class Store<St> {
    * // When an AddAction is dispatched, the value will be subtracted instead.
    * store.mocks.add(AddAction, (action) => new AddAction(-action.value));
    * ```
+   *
+   * @visibleForTesting
    */
   public mocks: Mocks<St> = new Mocks<St>();
 
+  /**
+   * Records state changes so tests can check what happened during dispatch.
+   *
+   * @visibleForTesting
+   */
   public readonly record = {
     isRecording: false,
     changes: [] as Array<{
@@ -1672,11 +1565,10 @@ export class Store<St> {
   dispatch(action: KissAction<St>): void {
     this._throwIfAlreadyDispatched(action);
     this._throwIfNotReady(action);
-    if (this._isShutDown()) {
+    if (this.isShutdown) {
       Store._logLazy(() => `Can't dispatch action ${action} because the store is shut down.`);
       return;
     }
-    if (this._isDispatchedByActionBeforeLogOut(action)) return;
 
     const mockedActionOrAction = this._mockActionOrNot(action);
 
@@ -1719,12 +1611,10 @@ export class Store<St> {
   dispatchAndWait(action: KissAction<St>): Promise<ActionStatus> {
     this._throwIfAlreadyDispatched(action);
     this._throwIfNotReady(action);
-    if (this._isShutDown()) {
+    if (this.isShutdown) {
       Store._logLazy(() => `Can't dispatch action ${action} because the store is shut down.`);
       return Promise.resolve(new ActionStatus({isDispatchAborted: true}));
     }
-    if (this._isDispatchedByActionBeforeLogOut(action))
-      return Promise.resolve(new ActionStatus({isDispatchAborted: true}));
 
     const mockedActionOrAction = this._mockActionOrNot(action);
 
@@ -1870,11 +1760,10 @@ export class Store<St> {
   dispatchSync(action: KissAction<St>): void {
     this._throwIfAlreadyDispatched(action);
     this._throwIfNotReady(action);
-    if (this._isShutDown()) {
+    if (this.isShutdown) {
       Store._logLazy(() => `Can't dispatch action ${action} because the store is shut down.`);
       return;
     }
-    if (this._isDispatchedByActionBeforeLogOut(action)) return;
 
     const mockedActionOrAction = this._mockActionOrNot(action);
 
@@ -1893,6 +1782,8 @@ export class Store<St> {
   // is still being read, and when it's loaded it would overwrite (or race with) the action's
   // changes. The only exception is the store itself, applying the state it read.
   private _throwIfNotReady(action: KissAction<St>): void {
+    if (this.isShutdown) return;
+    this._throwIfResetting();
     const pp = this._processPersistence;
     if (pp !== null && !pp.isReady && !pp.isApplyingReadState && !this._applyingServerSlice)
       throw new StoreException(
@@ -1928,18 +1819,21 @@ export class Store<St> {
   // misconfigured. This throws even if the dispatch would be aborted, so that the developer
   // error doesn't show up only sometimes.
   private _mustAbortDispatch(action: KissAction<St>): boolean {
-    action._injectStore(this);
-    // Set before `abortDispatch()` runs, since it may already dispatch other actions.
-    action._logOutCountAtDispatch = this._logOutCount;
+    this._prepareAction(action);
     try {
       if (action.isAborted) return true;
-      if (action['abortDispatch']()) return true;
+      if (action['abortDispatch']() || action._storeResetOrShutdownGuard.triggered) return true;
       if (action._debounceMillis !== null) return false;
       return this._isBlockedByKey(action);
     } catch (error) {
       Store._logLazy(() => `Checking if '${action}' must abort its dispatch has thrown an error: ${error}.`);
       return true;
     }
+  }
+
+  private _prepareAction(action: KissAction<St>): void {
+    action._storeResetOrShutdownGuard = this._storeResetOrShutdownGuard;
+    action._injectStore(this);
   }
 
   // Called when the debounce period of the action ends, right before its reducer runs. Returns
@@ -1963,7 +1857,10 @@ export class Store<St> {
   private _isBlockedByKey(action: KissAction<St>): boolean {
     // Non-reentrant, throttle and fresh can't be combined (it throws when dispatched), so
     // an action only takes one of these keys.
-    if (Store._isNonReentrant(action)) return this._isNonReentrantKeyRunning(action);
+    if (Store._isNonReentrant(action)) {
+      // The key builder can call reset() or shutdown() before dispatchAndWait creates its promise.
+      return this._isNonReentrantKeyRunning(action) || action._storeResetOrShutdownGuard.triggered;
+    }
     const throttleMillis = action._throttleMillis;
     if (throttleMillis !== null) return this._isThrottled(action, throttleMillis);
     const freshMillis = action._freshMillis;
@@ -1996,6 +1893,7 @@ export class Store<St> {
     const now = Date.now();
     this._removeExpiredThrottleLocks(now);
     const lock = action['throttleLockBuilder']();
+    if (action._storeResetOrShutdownGuard.triggered) return true;
     const index = this._throttleLocks.findIndex(entry => _isSameNonReentrantKey(entry.lock, lock));
     if (index !== -1) {
       if (!action.ignoreThrottle) return true;
@@ -2042,6 +1940,7 @@ export class Store<St> {
     const now = Date.now();
     this._removeExpiredFreshKeys(now);
     const key = action['computeFreshKey']();
+    if (action._storeResetOrShutdownGuard.triggered) return true;
     const index = this._freshKeys.findIndex(entry => _isSameNonReentrantKey(entry.key, key));
     if (index !== -1) {
       if (!action.ignoreFresh) return true;
@@ -2098,7 +1997,7 @@ export class Store<St> {
   /**
    * For Kiss internal use only.
    * Returns true if the given `OptimisticSync` action has a key. It doesn't, after it released
-   * it, or after `clearInternalActionProps()` removed all keys.
+   * it, or after `_clearInternalActionProps()` removed all keys.
    * @internal
    */
   _hasOptimisticSyncKey(action: KissAction<St>): boolean {
@@ -2232,7 +2131,9 @@ export class Store<St> {
     }
     // If a mock is defined, we use it.
     else {
+      const guard = this._storeResetOrShutdownGuard;
       const mockAction = mockActionFunction(action);
+      if (guard.triggered) return null;
 
       // If the mock returns null, the action is ignored.
       if (mockAction === null) {
@@ -2251,13 +2152,10 @@ export class Store<St> {
   // If `mustBeSync` is true, will throw a `StoreException` if the action is ASYNC.
   private _processDispatch(action: KissAction<St>, mustBeSync: boolean) {
 
-    if (this._isShutDown()) {
+    if (this.isShutdown) {
       Store._logLazy(() => `Can't dispatch action ${action} because the store is shut down.`);
       return;
     }
-
-    // If this is the action of `logOut` that applies the initial-state, it's the only one allowed.
-    this._isApplyingLogOutState = false;
 
     this._throwIfAlreadyDispatched(action);
 
@@ -2268,7 +2166,7 @@ export class Store<St> {
     action._clearCountAtDispatch = this._clearCount;
     if (this._startsPolling(action)) this._pendingPollingStarts.add(action);
 
-    // Note the store was already injected into the action by `_mustAbortDispatch`.
+    // _prepareAction attached the store to the action.
 
     // The action is dispatched twice. This is the 1st: when the action starts (ini true).
     this._observeAction(action, true);
@@ -2279,7 +2177,7 @@ export class Store<St> {
     // The state and status changes made until `dispatch` returns are published together, when
     // it returns (see `NotificationBatch`). An ASYNC action publishes the rest when it finishes.
     this._notificationBatch.run(() => {
-      this._calculateIsWaitingIsFailed(action);
+      if (!action._storeResetOrShutdownGuard.triggered) this._calculateIsWaitingIsFailed(action);
 
       this._wraps(
         action,
@@ -2314,11 +2212,11 @@ export class Store<St> {
   }
 
   // Wraps SYNC actions.
-  // - Runs the before are reduce methods.
+  // - Runs the before and reduce methods.
   // - Runs the state observer.
   // - Catches and processes errors.
   // - Shows some UI if there are user exceptions.
-  // - Makes sure the after method runs, always.
+  // - Runs after() unless reset() or shutdown() has aborted the action.
   // - Removes the wait state for the action in progress, always.
   // - Runs the action observer.
   private _wraps(
@@ -2338,11 +2236,11 @@ export class Store<St> {
   }
 
   // Wraps ASYNC actions.
-  // - Runs the before are reduce methods.
+  // - Runs the before and reduce methods.
   // - Runs the state observer.
   // - Catches and processes errors.
   // - Shows some UI if there are user exceptions.
-  // - Makes sure the after method runs, always.
+  // - Runs after() unless reset() or shutdown() has aborted the action.
   // - Removes the wait state for the action in progress, always.
   // - Runs the action observer.
   private async _wrapsAsync(
@@ -2372,6 +2270,13 @@ export class Store<St> {
   }
 
   private _processWrapsError(error: any, action: KissAction<St>) {
+    // Reset also aborts the action that called it. Its caller must still receive
+    // any error from reset itself, even if the store has since reset again.
+    if (action._storeResetOrShutdownGuard.triggered) {
+      const failure = action._storeResetOrShutdownGuard.resetFailure;
+      if (failure && Object.is(failure.error, error)) throw error;
+      return;
+    }
     //
     // Throwing `null` or `undefined` (or rejecting with no reason) still means the action
     // failed. We turn it into an `Error`, since a `null` error means "no error" in the action's
@@ -2388,13 +2293,6 @@ export class Store<St> {
       error = this._abortError(action);
     }
 
-    // The errors of an action dispatched before a `logOut()` are ignored, since they belong to
-    // the previous user. Errors that point to a bug (`StoreException`) are still thrown.
-    if (this._wasDispatchedBeforeLogOut(action) && !isKissAbort(error) && !(error instanceof StoreException)) {
-      Store._logLazy(() => `Ignored the error of ${action}, since it was dispatched before logOut: ${error}`);
-      error = Store._logOutDiscardError();
-    }
-
     action._changeStatus({originalError: error});
 
     // Observe the state with an error here. We use the current state; no new state was applied.
@@ -2407,6 +2305,7 @@ export class Store<St> {
     // always throws it, like it throws when the action was already dispatched. It's not given to
     // `wrapError` or the `errorObserver`, since these could swallow it or turn it into a
     // `UserException`. And the action doesn't count as failed for `isFailed`/`exceptionFor`.
+    if (action._storeResetOrShutdownGuard.triggered) return;
     if (this._notSyncErrors.has(error)) {
       action._changeStatus({wrappedError: error});
       throw error;
@@ -2439,13 +2338,14 @@ export class Store<St> {
     // Any error may optionally be processed by the `errorObserver` passed to the Store
     // constructor. It may log the error, change it, or swallow it by returning `null`. It's
     // recommended RETURNING the error, but if it throws an error, that will be used too.
+    if (action._storeResetOrShutdownGuard.triggered) return;
     if (error !== null && this._errorObserver) {
       error = this._observeError(error, action.status.originalError, action);
     }
 
     // To completely disable the error, `wrapError` or `errorObserver` may return `null`.
     // But if we got an error, we deal with it here.
-    if (error !== null) {
+    if (error !== null && !action._storeResetOrShutdownGuard.triggered) {
 
       // An `AbortDispatchException` thrown by the action (that `wrapError` and the
       // `errorObserver` didn't change), or returned by them, aborts the action silently.
@@ -2498,6 +2398,7 @@ export class Store<St> {
   }
 
   private _processWrapsFinally(action: KissAction<St>, failure: { error: any } | null = null) {
+    if (action._storeResetOrShutdownGuard.triggered) return action._finishObsolete(failure);
     // We run the `after` method of the action.
     const logAfterError = (error: any) =>
       Store._logLazy(() => `The after() method of the action ${action} threw an error: ${error}.
@@ -2516,6 +2417,8 @@ export class Store<St> {
       action._changeStatus({hasFinishedMethodAfter: true});
     }
 
+    // after() itself can start a reset.
+    if (action._storeResetOrShutdownGuard.triggered) return action._finishObsolete(failure);
     if (action._throttleMillis !== null) this._releaseThrottleLock(action);
     if (action._freshMillis !== null) this._releaseFreshKey(action);
     if (action.sequential) this._releaseSequentialQueue(action);
@@ -2626,10 +2529,12 @@ export class Store<St> {
   // internet, it throws, and `before` doesn't run. Returns a Promise only if there is an
   // internet check, or if `before` is async, so that the other actions stay SYNC.
   private _runBefore(action: KissAction<St>): void | Promise<void> {
+    action._storeResetOrShutdownGuard.throwIfTriggered();
     const options = action.checkInternet;
     if (!options) return action['before']();
 
     return action._hasInternet().then((isConnected: boolean) => {
+      action._storeResetOrShutdownGuard.throwIfTriggered();
       if (!isConnected) {
         if (options.abort) throw kissAbort('No Internet');
         throw action['noInternetException']().withDialog(!!options.dialog);
@@ -2639,6 +2544,7 @@ export class Store<St> {
   }
 
   private _runFromStart(action: KissAction<St>, mustBeSync: boolean): boolean {
+    action._storeResetOrShutdownGuard.throwIfTriggered();
 
     // A debounced action always waits for its debounce period, so it can't be SYNC.
     if (mustBeSync && action._debounceMillis !== null)
@@ -2692,7 +2598,7 @@ export class Store<St> {
     // 4) If the reducer returned null, or if it returned the unaltered state, we simply do nothing.
     if (reduceResult == null || reduceResult === this.state) {
       action._changeStatus({hasFinishedMethodReduce: true});
-      this._throwIfDispatchedBeforeLogOut(action);
+      action._storeResetOrShutdownGuard.throwIfTriggered();
       this._registerUnchangedState(action);
       return false; // Kept SYNC.
     }
@@ -2710,7 +2616,7 @@ export class Store<St> {
     // 6) If the reducer is SYNC, we already have the new state, and we simply must apply it.
     else {
       action._changeStatus({hasFinishedMethodReduce: true});
-      this._throwIfDispatchedBeforeLogOut(action);
+      action._storeResetOrShutdownGuard.throwIfTriggered();
 
       if (action['abortReduce'](reduceResult)) {
         action._changeStatus({hasFinishedMethodReduce: true});
@@ -2736,9 +2642,14 @@ export class Store<St> {
    * unlimitedRetryCheckInternet can't be combined with any of these.
    */
   private _getWrapReduce(action: KissAction<St>): (reduce: () => ReduxReducer<St>) => () => ReduxReducer<St> {
+    action._storeResetOrShutdownGuard.throwIfTriggered();
     const wrapReduce = this._getFeaturesWrapReduce(action);
     return (reduce) => {
-      const wrapped = wrapReduce(reduce);
+      // A custom wrapReduce can await something before calling the reducer.
+      const wrapped = wrapReduce(() => {
+        action._storeResetOrShutdownGuard.throwIfTriggered();
+        return reduce();
+      });
       return () => {
         // An action aborted before its reducer runs (during an ASYNC `before`, for example)
         // doesn't run it.
@@ -2778,7 +2689,7 @@ export class Store<St> {
   }
 
   // Aborts the `ignoreOld` actions in progress with the same key as the given action, which is
-  // starting to run. Actions dispatched before `clearInternalActionProps()` are not aborted:
+  // starting to run. Actions dispatched before `_clearInternalActionProps()` are not aborted:
   // the actions dispatched after it behave as if no action had been dispatched before.
   private _abortOlderIgnoreOld(action: KissAction<St>): void {
     const key = action['computeIgnoreOldKey']();
@@ -2848,6 +2759,7 @@ export class Store<St> {
         // merge on the server. The action is still ASYNC, as any debounced action.
         const isLast = store._isServer || await store._waitDebounce(action['debounceLockBuilder'](), debounceMillis, action.abortSignal);
         // An action aborted during the debounce period doesn't run its reducer.
+        action._storeResetOrShutdownGuard.throwIfTriggered();
         if (action.isAborted) throw store._abortError(action);
         if (!isLast) return null;
         if (store._mustAbortAfterDebounce(action))
@@ -3059,7 +2971,7 @@ export class Store<St> {
 
   // A tick came due while the app is not focused or not online (see `_pollingCanTick`). Waits
   // for the signals the action requires, and then runs the tick right away. Stopping the cycle
-  // meanwhile (`Poll.stop`, `Poll.runNowAndRestart`, `clearInternalActionProps()`) drops the tick.
+  // meanwhile (`Poll.stop`, `Poll.runNowAndRestart`, `_clearInternalActionProps()`) drops the tick.
   private _waitToTick(action: KissAction<St>, cycle: PollingCycle, runTick: () => void): void {
     const unsubscribes: Unsubscribe[] = [];
     const cancelWait = () => {
@@ -3151,7 +3063,7 @@ export class Store<St> {
       // When `dispatchSync` threw because the action is ASYNC, its result is ignored, so there's
       // no point retrying. Note the error is `null` when there is no internet.
       if (action._isDiscardedByDispatchSync) throw error ?? _discardedError();
-      // When `clearInternalActionProps()` was called (for example, on logout), stops retrying.
+      // When `_clearInternalActionProps()` was called (for example, on logout), stops retrying.
       // This is checked before checking the retries left, so that a last attempt that fails
       // is aborted too, instead of failing.
       if (store._wereInternalActionPropsCleared(action)) throw Store._clearedRetryError();
@@ -3171,6 +3083,7 @@ export class Store<St> {
       async function _wrapReduceRetryAsync(): AsyncReducer<St> {
 
         while (true) {
+          action._storeResetOrShutdownGuard.throwIfTriggered();
 
           if (checkInternet) {
             let hasInternet: boolean;
@@ -3183,6 +3096,7 @@ export class Store<St> {
               continue;
             }
 
+            action._storeResetOrShutdownGuard.throwIfTriggered();
             const attempt = (retry.attempts === 0) ? 'Trying' : 'Retrying';
             const attemptNumber = (retry.attempts === 0) ? '' : ` (attempt ${retry.attempts})`;
 
@@ -3299,7 +3213,7 @@ export class Store<St> {
       // 2.3) If the reducer returned null, or if it returned the unaltered state, we simply do nothing.
       if (reduceResult == null || reduceResult === this.state) {
         action._changeStatus({hasFinishedMethodReduce: true});
-        this._throwIfDispatchedBeforeLogOut(action);
+        action._storeResetOrShutdownGuard.throwIfTriggered();
         this._registerUnchangedState(action);
         return; // Get out of here.
       }
@@ -3308,7 +3222,7 @@ export class Store<St> {
       else if (reduceResult instanceof Promise) {
         reduceResult = await reduceResult as AsyncReducerResult<St>;
         action._changeStatus({hasFinishedMethodReduce: true});
-        this._throwIfDispatchedBeforeLogOut(action);
+        action._storeResetOrShutdownGuard.throwIfTriggered();
 
         if (reduceResult == null || reduceResult === this.state) {
           this._registerUnchangedState(action);
@@ -3335,7 +3249,7 @@ export class Store<St> {
       // 2.5) If the reducer is SYNC, we already have the new state, and we simply must apply it.
       else {
         action._changeStatus({hasFinishedMethodReduce: true});
-        this._throwIfDispatchedBeforeLogOut(action);
+        action._storeResetOrShutdownGuard.throwIfTriggered();
 
         if (action['abortReduce'](reduceResult)) {
           action._changeStatus({hasFinishedMethodReduce: true});
@@ -3355,7 +3269,7 @@ export class Store<St> {
       // 5.1) Method `reduce` is ASYNC, so we wait for it to finish.
       const functionalReduceResult: AsyncReducerResult<St> = await reduceResult;
       action._changeStatus({hasFinishedMethodReduce: true});
-      this._throwIfDispatchedBeforeLogOut(action);
+      action._storeResetOrShutdownGuard.throwIfTriggered();
 
       // 5.2) If the reducer returned null, we simply do nothing.
       if (functionalReduceResult == null) {
@@ -3396,6 +3310,7 @@ export class Store<St> {
    * `PersistAction`, the state is persisted right away.
    */
   private _registerUnchangedState(action: KissAction<St>) {
+    action._storeResetOrShutdownGuard.throwIfTriggered();
     this._observeState(action, this._state, this._state, null);
     this._record(action, false, this._state, this._state, null);
 
@@ -3414,6 +3329,7 @@ export class Store<St> {
       }
     }
 
+    action._storeResetOrShutdownGuard.throwIfTriggered();
     const prevState = this._state;
 
     if (newState != null && newState !== this._state) {
@@ -3433,7 +3349,9 @@ export class Store<St> {
       if (removed) this._statusListeners.notify();
 
       // Observe the state with null error, because the reducer completed normally.
+      if (action._storeResetOrShutdownGuard.triggered) return;
       this._observeState(action, prevState, newState, null);
+      if (action._storeResetOrShutdownGuard.triggered) return;
 
       this._record(action, false, prevState, newState, null);
 
@@ -3443,7 +3361,8 @@ export class Store<St> {
       if (removed) this._checkAllActionConditions(action);
 
       // Check the wait-conditions after state change.
-      this._waitConditions = this._waitConditions.filter(condition => {
+      const remaining = this._waitConditions.filter(condition => {
+        if (action._storeResetOrShutdownGuard.triggered) return false;
         let checked: boolean;
         try {
           checked = condition.check(this.state);
@@ -3459,6 +3378,8 @@ export class Store<St> {
         }
         return true; // keep the condition in the array.
       });
+      if (action._storeResetOrShutdownGuard.triggered) return;
+      this._waitConditions = remaining;
     }
 
     if (this._processPersistence != null)
@@ -3518,6 +3439,7 @@ export class Store<St> {
       if (currentError !== undefined) {
 
         // 3.1) In this case, we mark the UI as open,
+        const guard = this._storeResetOrShutdownGuard;
         this._isUserExceptionUiOpen = true;
 
         // 3.2) and count the number of errors still in the queue.
@@ -3529,6 +3451,7 @@ export class Store<St> {
 
             // 4.1) When the UI calls `next()`.
             () => {
+              if (guard.triggered) return;
 
               // 4.2) We mark the UI as closed.
               this._isUserExceptionUiOpen = false;
@@ -3553,14 +3476,14 @@ export class Store<St> {
   // Processes the errors of the Persistor. The `error` was already processed by the persistor's
   // `wrapError`, and `originalError` is the error before it. The error is given to the
   // `errorObserver`, with a `null` action. Then:
-  // - If `observeOnly` is true, nothing else is done, since the error is thrown by `logOut`.
+  // - If `observeOnly` is true, nothing else is done, since the error is thrown by `reset`.
   // - If it's a `UserException`, it's shown to the user.
   // - If it's `null`, it's swallowed.
   // - Otherwise, it's thrown as an unhandled promise rejection, since there is no `dispatch`
   //   call to throw it to.
   private _processPersistorError(error: any, originalError: any, observeOnly: boolean) {
     if (this._errorObserver) error = this._observeError(error, originalError, null);
-    if (observeOnly || (error === null)) return;
+    if (observeOnly || this.isShutdown || this._resetting || (error === null)) return;
 
     if (error instanceof UserException) {
       if (error.ifOpenDialog) {
@@ -3763,8 +3686,7 @@ export class Store<St> {
    * Clears the failures of all action types, so that `isFailed` is `false` and `exceptionFor`
    * is `null` for all of them. The components that use them are updated.
    *
-   * You rarely need to call this yourself, since `clearInternalActionProps()` already calls it,
-   * and so do `logOut()` and the shutdown of the store (`setShutDown(true)` and `dispose()`).
+   * Kiss also clears failures on `reset()` and `shutdown()`.
    * The failures kept for actions with a `scopeKey` (one per key that failed) are also
    * released here. See `KissAction.scopeKey`.
    */
@@ -3908,8 +3830,8 @@ export class Store<St> {
    * `get config() { return this.store.configuration as Config; }`. In components, use
    * `useConfiguration()`.
    *
-   * `store.dispose()` disposes it, if it has a `[Symbol.asyncDispose]()`, `[Symbol.dispose]()`
-   * or `dispose()` method. `logOut` keeps it.
+   * `store.shutdown()` disposes it, if it has a `[Symbol.asyncDispose]()`, `[Symbol.dispose]()`
+   * or `dispose()` method. `reset` keeps it.
    *
    * See also: `environment` and `dependencies`.
    */
@@ -3925,8 +3847,8 @@ export class Store<St> {
    * `get deps() { return this.store.dependencies as Dependencies; }`. Components should
    * usually not need them.
    *
-   * `store.dispose()` disposes them, if they have a `[Symbol.asyncDispose]()`,
-   * `[Symbol.dispose]()` or `dispose()` method. `logOut` keeps them, since they belong to the
+   * `store.shutdown()` disposes them, if they have a `[Symbol.asyncDispose]()`,
+   * `[Symbol.dispose]()` or `dispose()` method. `reset` keeps them, since they belong to the
    * app, and not to the user.
    *
    * See also: `environment` and `configuration`. And `mocks`, which mocks actions, while the
@@ -3958,7 +3880,7 @@ export class Store<St> {
       return null;
     }
 
-    if (!Store._isPromiseLike(result)) return null;
+    if (result === this._shutdownPromise || !Store._isPromiseLike(result)) return null;
 
     return Promise.resolve(result).then(
       () => undefined,
@@ -3976,8 +3898,8 @@ export class Store<St> {
    * `AbortController`s, listeners (like Firebase's `onSnapshot`, which returns an unsubscribe
    * function), RxJS subscriptions. The props belong to the store, so that each test, or each
    * request in server-side rendering, has its own, and so that they can all be closed at
-   * once, with `store.dispose()` (when the app finishes, or at the end of each test), or
-   * with `disposeProps()` and `logOut({ disposeProps: true })`.
+   * once, with `store.shutdown()` (when the app finishes, or at the end of each test), or
+   * with `disposeProps()` and `reset()`.
    *
    * The `key` can be any value. Keys are compared by identity, like the keys of a `Map`, so
    * equal strings are the same key, but two different objects are not. Read the prop with
@@ -4028,17 +3950,21 @@ export class Store<St> {
    * - A `dispose` that throws, or returns a promise that rejects, doesn't stop the other props
    *   from being disposed. The error is given to the `errorObserver` (with a `null` action),
    *   and if there is none, or if it returns an error, the error is logged.
-   * - After `store.dispose()`, a prop that is set (for example, by an async action that was
+   * - After `store.shutdown()`, a prop that is set (for example, by an async action that was
    *   still running) is disposed right away, and not kept.
    *
-   * See also: `prop`, `props`, `disposeProp`, `disposeProps` and `dispose`.
+   * See also: `prop`, `props`, `disposeProp`, `disposeProps` and `shutdown`.
    */
   setProp<V>(key: unknown, value: V, options?: SetPropOptions<V>): void {
     const dispose = options?.dispose as PropDispose | undefined;
 
-    // A disposed store doesn't keep props, so that they don't leak.
-    if (this._disposed) {
-      Store._logLazy(() => `The prop ${Store._describeKey(key)} was set after the store was disposed, ` +
+    // Dispose rejected resources so that they don't leak.
+    if (this._resetting) {
+      void this._disposeValue(key, value, dispose);
+      throw new StoreException('Cannot set a prop while reset() is in progress.');
+    }
+    if (this.isShutdown) {
+      Store._logLazy(() => `The prop ${Store._describeKey(key)} was set after the store shut down, ` +
         `so its value was disposed right away, and not kept.`);
       void this._disposeValue(key, value, dispose);
       return;
@@ -4085,7 +4011,7 @@ export class Store<St> {
    *
    * It doesn't wait for an async disposal (one that returns a promise) to finish. If that
    * disposal fails, the error is given to the `errorObserver` (with a `null` action), or logged.
-   * Use `store.dispose()` to wait for all the async disposals.
+   * Use `store.shutdown()` to wait for all the async disposals.
    *
    * This is also available in actions, as `this.disposeProp()`.
    *
@@ -4118,7 +4044,7 @@ export class Store<St> {
    *
    * The props are disposed in the order they were set. A disposal that throws doesn't stop the
    * others. It doesn't wait for the async disposals (the ones that return a promise) to finish.
-   * Use `store.dispose()` to wait for them.
+   * Use `store.shutdown()` to wait for them.
    *
    * A `predicate` that throws for a prop is treated like a disposal that throws: the error is
    * given to the `errorObserver` (or logged), the prop is kept, and the other props are still
@@ -4134,18 +4060,32 @@ export class Store<St> {
    * store.disposeProps((key, value) => String(key).startsWith('user'));
    * ```
    *
-   * See also: `disposeProp`, to dispose a single prop by its key, and `logOut`, which can
-   * dispose the props with its `disposeProps` option.
+   * See also: `disposeProp`, to dispose a single prop by its key, and `reset`, which
+   * removes and disposes all props.
    */
   disposeProps(predicate?: PropPredicate): void {
     void this._disposeProps(predicate);
   }
 
-  /**
-   * Internal: Disposes the selected props (all of them, without a predicate), and returns a
-   * promise that resolves when their async disposals finish. It never rejects: the errors are
-   * reported with `_reportDisposeError`.
-   */
+  // Unlike an ordinary disposeProps, remove all props before invoking
+  // any disposer. Otherwise one disposer could remove another resource and
+  // reset would miss the second disposal's promise or failure.
+  private async _disposeAllProps(): Promise<void> {
+    const entries = [...this._props];
+    this._props.clear();
+    this._props = new Map();
+    const errors: unknown[] = [];
+    const promises: Promise<void>[] = [];
+    for (const [key, value] of entries) {
+      const dispose = this._propDisposers.get(key);
+      this._propDisposers.delete(key);
+      const promise = this._disposeValue(key, value, dispose, errors);
+      if (promise !== null) promises.push(promise);
+    }
+    await Promise.all(promises);
+    if (errors.length && !this.isShutdown) throw errors[0];
+  }
+
   private _disposeProps(predicate?: PropPredicate): Promise<void> {
     const promises: Promise<void>[] = [];
 
@@ -4183,24 +4123,29 @@ export class Store<St> {
    * Internal: Disposes the value of a prop, as described in `setProp`. Returns a promise if the
    * disposal is async, or `null`. Neither throws nor rejects: the errors are reported with
    * `_reportDisposeError`. An async disposal is kept in `_pendingDisposals` until it settles,
-   * so that `dispose()` waits for it even if the caller discards the returned promise.
+   * so that shutdown() waits for it even if the caller discards the returned promise.
+   * @internal
    */
-  private _disposeValue(key: unknown, value: unknown, dispose: PropDispose | undefined): Promise<void> | null {
+  _disposeValue(key: unknown, value: unknown, dispose: PropDispose | undefined, errors?: unknown[]): Promise<void> | null {
     const what = `Disposing the prop ${Store._describeKey(key)} threw an error`;
+    const report = (error: unknown) => {
+      errors?.push(error);
+      this._reportDisposeError(error, what);
+    };
     let result: unknown;
     try {
       if (dispose !== undefined) result = dispose(value);
       else result = Store._disposeByType(value);
     } catch (error) {
-      this._reportDisposeError(error, what);
+      report(error);
       return null;
     }
 
-    if (!Store._isPromiseLike(result)) return null;
+    if (result === this._shutdownPromise || !Store._isPromiseLike(result)) return null;
 
     const promise: Promise<void> = Promise.resolve(result).then(
       () => undefined,
-      (error) => this._reportDisposeError(error, what),
+      report,
     );
     this._pendingDisposals.add(promise);
     void promise.then(() => this._pendingDisposals.delete(promise));
@@ -4272,7 +4217,7 @@ export class Store<St> {
       if (error === null) return;
     }
     Store._logLazy(() => `${what}: ${Store._describeValue(error)}. ` +
-      `The error was ignored, and the other disposals were still done.`);
+      `The other disposals will still run.`);
   }
 
   // Describes a prop key for log messages. Never throws.
@@ -4321,6 +4266,7 @@ export class Store<St> {
   }
 
   private _mergeServerState(slice: object): void {
+    if (this.isShutdown) return;
     const pp = this._processPersistence;
     if (pp !== null && !pp.isReady) this._pendingServerSlices.push(slice);
     this._applyingServerSlice = true;
@@ -4366,10 +4312,6 @@ export class Store<St> {
   // Disposing the store.
   // ----------------------------------------------------------------------------------------------
 
-  /**
-   * True after `dispose()` was called. A disposed store doesn't accept new actions, and
-   * doesn't keep new props.
-   */
   // True if the store was created with the `server` option. See `isServer`.
   private readonly _isServer: boolean;
 
@@ -4384,63 +4326,48 @@ export class Store<St> {
     return this._isServer;
   }
 
-  get isDisposed(): boolean {
-    return this._disposed;
+  /** True from the first call to shutdown(), including during asynchronous cleanup. */
+  get isShutdown(): boolean {
+    return this._shutdownPromise !== null;
   }
 
   /**
-   * Ends the store, for tests and app shutdown:
+   * Permanently closes the store. Use `reset()` if you need to reuse the store.
+   * Dispatches stop immediately. Kiss ignores late action results, skips pending
+   * lifecycle methods and aborts pending waits. External requests can still finish.
    *
-   * ```ts
-   * afterEach(() => store.dispose());
-   * ```
+   * Shutdown waits for a write in progress. If the persistor is ready and not
+   * paused, shutdown saves pending changes without waiting for the throttle.
+   * A save failure is reported to the error observer and cleanup continues.
    *
-   * It does the following, in order:
+   * Use `await store.shutdown()` to save pending changes and close the store.
+   * Use `await store.shutdown({ persist: false })` to close without starting a new save.
    *
-   * 1. Shuts down the store (`setShutDown(true)`), so that the actions dispatched from now on
-   *    are aborted. This also calls `clearInternalActionProps()`, which stops the polling, the
-   *    retries, the debounce timers, the sequential queues, and the other action features.
-   * 2. Cancels the `dispatchWhen`s that are still waiting, so their actions are not dispatched,
-   *    and their `onTimeout` is not called. The `waitCondition`s, `waitActionCondition`s,
-   *    `waitAllActions`s and the other waits still pending are rejected with an
-   *    `AbortDispatchException`, and their timeouts are cancelled, so that no timer is left
-   *    behind. Inside an action, this aborts the action. Elsewhere, catch the rejection, or
-   *    don't dispose the store while you still wait for it.
-   * 3. Pauses the persistor, and cancels its pending save (a state change waiting for the
-   *    throttle). A save that is already running still finishes. If you want the current state
-   *    saved first, call `await store.persistAndPausePersistor()` before.
-   * 4. Stops listening to the focus and online sources (see `focusSource` and `onlineSource`
-   *    in the constructor), if they were started. `isFocused` and `isOnline` keep their last
-   *    values.
-   * 5. Disposes all the props (see `setProp`), and removes them.
-   * 6. Disposes the `dependencies`, and then the `configuration` (see the constructor), when
-   *    they have a `[Symbol.asyncDispose]()`, `[Symbol.dispose]()` or `dispose()` method. They
-   *    can still be read from the store after that.
-   *
-   * The returned promise resolves when the async disposals finish. It never rejects: a
-   * disposal that fails is given to the `errorObserver`, or logged, and the other disposals
-   * are still done.
-   *
-   * The store can't be used again: `setShutDown(false)` doesn't turn it back on, and a prop
-   * set after it is disposed right away. Calling `dispose()` again does nothing. Note the
-   * actions that are already running still finish, and may still change the state.
-   *
-   * The store also implements `[Symbol.dispose]` and `[Symbol.asyncDispose]`, so that tests
-   * can use TypeScript's explicit resource management: `await using store = createStore(...)`.
+   * The first call decides whether to save. All calls return the same promise.
+   * It resolves after props, dependencies and configuration are disposed,
+   * in that order. Cleanup errors go to the error observer or logger.
+   * The remaining disposals still run.
    */
-  async dispose(): Promise<void> {
-    if (this._disposed) return;
-    this._disposed = true;
-    this.setShutDown(true);
-    this._cancelAllDispatchWhen();
-    this._abortAllWaits();
-    this._processPersistence?.dispose();
+  shutdown({ persist = true }: { persist?: boolean } = {}): Promise<void> {
+    if (this._shutdownPromise) return this._shutdownPromise;
+
+    // Publish the promise before any callback can reenter shutdown.
+    let finish!: (cleanup: Promise<void>) => void;
+    this._shutdownPromise = new Promise<void>(resolve => { finish = resolve; });
+    finish(this._finishShutdown(persist));
+    return this._shutdownPromise;
+  }
+
+  private async _finishShutdown(persist: boolean): Promise<void> {
+    this._clearActionsForResetOrShutdown();
+    const saving = this._processPersistence?._shutdown(persist);
     this._focus.dispose();
     this._online.dispose();
-    await this._disposeProps();
+    if (saving) await saving;
+    await this._disposeAllProps();
 
     // Also waits for the async disposals that started before (a prop removed with
-    // `disposeProp`, `disposeProps` or `logOut`, or replaced with `setProp`) and are still
+    // `disposeProp`, `disposeProps` or `reset`, or replaced with `setProp`) and are still
     // running, and for the ones started meanwhile (a disposal may dispose other props, and a
     // prop set during the disposal is disposed right away). The loop ends when no disposal is
     // running, so that the dependencies are closed only after all the resources.
@@ -4527,188 +4454,110 @@ export class Store<St> {
   }
 
   /**
-   * Call `logOut()` when you want to delete the persisted state, and return the store
-   * state to the given initial-state. That's usually necessary when the user logs out
-   * of your app, or the user deletes its account, so that another user may log in,
-   * or start a new sign-up process.
-   *
-   * Note: If you know about any timers or async processes that you may have started,
-   * you should stop/cancel them all before calling this method.
-   *
-   * You may opt to:
-   *
-   * - Wait for `throttle` milliseconds to make sure all async processes that the app may
-   * have started have time to finish. The default `throttle` is 3000 milliseconds (3 seconds).
-   *
-   * - Wait for all actions currently running to finish, but wait at most `actionsThrottle`
-   * milliseconds. If the actions are not finished by then, the state will be deleted anyway.
-   * The default `actionsThrottle` is 6000 milliseconds (6 seconds). An `actionsThrottle` of
-   * zero (or negative) doesn't wait for the actions at all. Note: If you call logOut from inside
-   * an action, and wait for it, that action is still running, so logOut waits the full
-   * `actionsThrottle` for it to finish.
-   *
-   * The actions dispatched before logOut belong to the previous user, so they can't change the
-   * state of the next user. When one of them finishes, during or after logOut, it's aborted
-   * (`status.isDispatchAborted`): its reducer's result is discarded, and its errors are ignored
-   * (they don't go to `wrapError` or the `errorObserver`, and are not shown to the user). Errors
-   * that point to a bug (`StoreException`) are still thrown. Also, the store doesn't accept the
-   * actions they dispatch after logOut, with `this.dispatch`, `this.dispatchAndWait`,
-   * `this.dispatchWhen`, and the others. This includes the `UpdateStateAction`s of the
-   * optimistic actions (like `OptimisticCommand`), so they don't apply the server response,
-   * roll back, or reload, after logOut. Note this means an action that calls logOut can't
-   * change the state or dispatch actions after it. If you need that, call logOut from outside
-   * of actions, and then dispatch the actions you need. Also note it can't undo what the
-   * actions do outside the store, like calling the server, or saving to local storage.
-   *
-   * While logOut is running, the store doesn't accept new actions, and the persistor doesn't
-   * persist anything but the initial-state. This includes the actions dispatched by the
-   * `stateObserver` and the `actionObserver` when logOut changes the state to the
-   * initial-state. Also, logOut cancels the `dispatchWhen`s that are still waiting, so their
-   * actions are not dispatched, and their `onTimeout` is not called. If the app pauses the persistor (`pausePersistor`)
-   * or shuts down the store (`setShutDown`), before or during logOut, they stay that way after
-   * it. Note logOut deletes the persisted state, and persists the initial-state, even if the
-   * persistor is paused.
-   *
-   * If the store has no persistor, logOut does the same, except deleting and persisting.
-   *
-   * The store state is always changed to the initial-state, even if deleting the persisted
-   * state fails, and logOut then still tries to persist the initial-state. If deleting or
-   * persisting fails, the error is given to the `errorObserver` (with a `null` action), so it
-   * can be logged, and when logOut finishes, it rejects with the error. If both fail, it rejects
-   * with the delete error. In this case, the old user's data may still be in the persistence,
-   * so you should check if logOut rejected, and if so, tell the user it was not possible to log
-   * out correctly. For example:
+   * Replaces the state and blocks access from earlier actions. Sign out
+   * with your authentication service first. In a logout action, return null
+   * immediately after awaiting reset.
    *
    * ```ts
-   * try {
-   *   await store.logOut({ initialState: State.initialState() });
-   *   goToLoginScreen();
-   * } catch (error) {
-   *   goToLogOutFailedScreen(error);
+   * async reduce() {
+   *   await auth.signOut();
+   *   await this.store.reset({ initialState: State.initialState, resetAction: new StartSignedOutAction() });
+   *   return null;
    * }
    * ```
    *
-   * Note the save errors are processed by `Persistor.wrapError` first, and if it returns `null`,
-   * the save doesn't count as failed. The errors the persistor reports with `Persistor.addError`
-   * are given to the `errorObserver` as usual, and don't make logOut reject.
+   * Actions already dispatched (including the caller) lose access to the store
+   * through their helpers. Those calls throw AbortDispatchException. Kiss skips
+   * any remaining lifecycle methods, discards late results and errors, and
+   * completes individual dispatchAndWait calls as aborted when their work ends.
+   * External work such as network requests can still finish. Stop any callbacks
+   * that use an independently captured store reference yourself.
    *
-   * Throws a `StoreException` if called while the persisted state is still being read at
-   * startup (before `store.ready()` resolves). In this case, nothing is changed.
+   * Kiss pauses persistence, clears action queues, waits, failures and pending
+   * dialogs, removes all props and awaits their disposal. Dependencies stay in
+   * the store. Kiss deletes the persisted state, installs and saves initialState,
+   * resumes persistence and dispatches resetAction. It does not wait for any
+   * asynchronous work in resetAction.
+   *
+   * Application dispatches and concurrent reset calls throw StoreException
+   * during cleanup. If cleanup, deletion or saving fails, reset rejects,
+   * persistence stays paused and resetAction does not run. Dispatches are
+   * allowed again. Completed steps are not rolled back.
    */
-  async logOut({
-                  initialState,
-                  throttle = 3000,
-                  actionsThrottle = 6000,
-                  disposeProps = false,
-                }: {
-    /** @deprecated Ignored. The store is always `this`. */
-    store?: Store<St>,
+  async reset({ initialState, resetAction }: {
+    /** The non-null state to install during reset. */
     initialState: St,
-    throttle?: number,
-    actionsThrottle?: number,
-    /**
-     * Whether to dispose the store props (see `setProp`). By default, they are kept, since
-     * some of them belong to the app, and not to the user (a connectivity listener, for
-     * example). Pass `true` to dispose all of them, like `disposeProps()`, or a predicate to
-     * dispose only the ones it selects, like `disposeProps(predicate)`. They are disposed
-     * right away, when logOut starts, so that the previous user's timers and listeners stop,
-     * and logOut waits for the async disposals. A disposal, or a predicate, that throws
-     * doesn't stop the logOut: the error is given to the `errorObserver` (or logged).
-     */
-    disposeProps?: boolean | PropPredicate,
+    /** A fresh action to dispatch after reset. */
+    resetAction: KissAction<St>,
   }): Promise<void> {
-    return this._logOut(this._processPersistence, initialState, throttle, actionsThrottle, disposeProps);
+    if (this._resetting) throw new StoreException('A reset() is already in progress.');
+    if (this.isShutdown) throw new StoreException('Cannot call reset() on a shut down store.');
+    // A nullish reducer result means "no change". Never delete saved data if
+    // the replacement would leave the previous user's state in memory.
+    if (initialState == null)
+      throw new StoreException('Pass a non-null initialState to store.reset().');
+    if (!(resetAction instanceof KissAction))
+      throw new StoreException('Pass a new action as resetAction to store.reset().');
+    this._throwIfAlreadyDispatched(resetAction);
+    const persistence = this._processPersistence;
+    persistence?._startReset();
+
+    const previousGuard = this._storeResetOrShutdownGuard;
+    this._resetting = true;
+    let saved = false;
+    try {
+      try {
+        this._clearActionsForResetOrShutdown();
+        await this._disposeAllProps();
+
+        // The internal state replacement bypasses application mocks. Dispatches
+        // by observers and listeners still go through the public dispatch guard.
+        this._throwIfShutDownDuringReset();
+        await persistence?._deleteResetState();
+        this._throwIfShutDownDuringReset();
+        const update = new UpdateStateAction<St>(() => initialState);
+        this._prepareAction(update);
+        this._processDispatch(update, true);
+        this._throwIfShutDownDuringReset();
+        await persistence?._persistResetState(initialState);
+        this._throwIfShutDownDuringReset();
+        saved = true;
+      } finally {
+        this._resetting = false;
+        persistence?._endReset(saved);
+      }
+
+      this.dispatch(resetAction);
+    } catch (error) {
+      previousGuard.resetFailure = { error };
+      throw error;
+    }
   }
 
-  /**
-   * For Kiss internal use only. Does the `logOut`, using the given persistence (if any).
-   * @internal
-   */
-  async _logOut(
-    persistence: ProcessPersistence<St> | null,
-    initialState: St,
-    throttle: number,
-    actionsThrottle: number,
-    disposeProps: boolean | PropPredicate = false,
-  ): Promise<void> {
-
-    // Throws if the persisted state is still being read. In this case, nothing is changed.
-    // Otherwise, the persistor doesn't start a new persistence process until logOut finishes.
-    persistence?._startLogOut();
-
-    // The store doesn't start any new actions until logOut finishes.
-    this._logOutsRunning++;
-    this.clearInternalActionProps();
-
-    // The props of the previous user are disposed right away, so that their timers and
-    // listeners stop. The async disposals are awaited below.
-    const propsDisposal: Promise<void> | null =
-      (disposeProps === true) ? this._disposeProps()
-        : (typeof disposeProps === 'function') ? this._disposeProps(disposeProps)
-          : null;
-
-    // The actions dispatched before this point belong to the previous user. When they finish,
-    // their result is discarded, and the actions they dispatch are not accepted.
-    this._logOutCount++;
-
-    // The `dispatchWhen`s called before this point also belong to the previous user.
+  // Block access to the store before any listener or disposer can use an old action.
+  private _clearActionsForResetOrShutdown(): void {
+    this._storeResetOrShutdownGuard.triggered = true;
+    if (!this.isShutdown) this._storeResetOrShutdownGuard = new StoreResetOrShutdownGuard();
+    this._actionsInProgress.clear();
+    this._nonReentrantActionsRunning.clear();
     this._cancelAllDispatchWhen();
-
-    // The error logOut throws when it finishes, if deleting or persisting failed.
-    let failure: { error: any } | null;
-
+    this._abortAllWaits(this.isShutdown
+      ? 'The store was shut down, so the wait was aborted.'
+      : 'The store was reset, so the wait was aborted.');
+    this.userExceptionsQueue.length = 0;
+    this._isUserExceptionUiOpen = false;
+    this._clearInternalActionProps();
+    this._resolveSuspenseWaits();
     try {
-      // Waits for the async disposals of the props. Note it never rejects.
-      if (propsDisposal !== null) await propsDisposal;
-
-      // If the state is currently being persisted, we can't delete it right now.
-      await persistence?._waitWhilePersisting();
-
-      // Wait for the throttle period to finish.
-      await new Promise<void>(resolve => setTimeout(resolve, capTimeoutMillis(throttle)));
-
-      // Wait for all actions currently running to finish,
-      // but wait at most `actionsThrottle` milliseconds. Note that for `waitAllActions`, a
-      // zero or negative timeout means "no timeout", so in this case we don't wait at all.
-      if (actionsThrottle > 0) {
-        await this.waitAllActions(null, {
-          timeoutMillis: actionsThrottle,
-          completeImmediately: true
-        })
-          .catch(() => {
-          });
-      }
-
-      // Delete the old persisted state. If it fails, the error is given to the `errorObserver`,
-      // and logOut goes on, so that the store state is still reset. It's thrown at the end.
-      const deleteFailure = await persistence?._deleteLogOutState() ?? null;
-
-      // Synchronously change the store state to the initial-state. This is done even if the
-      // app shut down the store. Since a logOut is running, this doesn't start a persistence process.
-      this._isApplyingLogOutState = true;
-      try {
-        this.dispatchSync(new UpdateStateAction(() => initialState));
-      } finally {
-        this._isApplyingLogOutState = false;
-      }
-
-      // Persist the new initial-state. Even if deleting failed, since this may overwrite the old
-      // persisted state. If it fails, the error is given to the `errorObserver`.
-      const persistFailure = await persistence?._persistLogOutState(initialState) ?? null;
-
-      // If both failed, the delete error is thrown, since the old persisted state may be there.
-      failure = deleteFailure ?? persistFailure;
+      this._statusListeners.notify();
+    } catch (error) {
+      if (!this.isShutdown) throw error;
+      this._reportDisposeError(error, 'A status listener failed during shutdown');
     }
-      //
-    finally {
-      // The store accepts new actions again, unless the app shut it down.
-      this._logOutsRunning--;
+  }
 
-      // Persistence resumes, unless the app paused the persistor.
-      persistence?._endLogOut();
-    }
-
-    if (failure !== null) throw failure.error;
+  private _throwIfShutDownDuringReset(): void {
+    if (this.isShutdown) throw new StoreException('The store was shut down during reset().');
   }
 
   /**
@@ -4729,20 +4578,18 @@ export class Store<St> {
    * Persists the current state (if it's not yet persisted), then pauses the Persistor temporarily.
    *
    * When persistAndPausePersistor is called while the persisted state is still being read,
-   * while a `logOut` is running, or while a persistence process is running, it waits for them
-   * to finish. Note logOut persists its initial-state, and the state of the previous user is
-   * never persisted while logOut is running. Then, if the current
+   * while a `reset` is running, or while a persistence process is running, it waits for them
+   * to finish. Note reset persists its initial-state, and the state of the previous user is
+   * never persisted while reset is running. Then, if the current
    * state is not yet persisted, it immediately starts a new persistence process (ignoring
    * Persistor.throttle). The returned promise completes when the current state is persisted.
    *
-   * If the save fails, the returned promise still resolves. It never rejects. This is on
-   * purpose, not a bug: this method is usually called when the app is shutting down or going to
-   * the background, and then the app can't recover from a failed save anyway. The error is not
-   * lost: it's given to the `errorObserver` (with a `null` action) before the promise
-   * resolves, so it can be logged.
+   * If the save fails, Kiss reports the error to the `errorObserver` with a `null`
+   * action. The returned promise still resolves.
    *
-   * Then, the Persistor will not start another persistence process, until method
-   * resumePersistor is called.
+   * Use this method when the app goes into the background. Call `store.resumePersistor()`
+   * when the app returns. For permanent shutdown, `await store.shutdown()` already
+   * saves pending changes if persistence is active.
    *
    * Note: A persistence process starts when the Persistor.persistDifference method is called,
    * and finishes when the promise returned by that method completes.
@@ -4876,6 +4723,7 @@ export class Store<St> {
     }
   ): Promise<KissAction<St> | null> {
 
+    if (this.isShutdown) throw kissAbort('The store was shut down.');
     // If the condition is already met, return immediately.
     // Return `null` because there was no trigger action that changed the state into the condition.
     if (condition(this._state)) return null;
@@ -4896,6 +4744,7 @@ export class Store<St> {
             reject(error);
           },
         };
+        if (this.isShutdown) throw kissAbort('The store was shut down.');
         this._waitConditions.push(entry);
 
         if (timeoutMillis > 0) {
@@ -4957,7 +4806,7 @@ export class Store<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitActionCondition(
     //
@@ -5015,6 +4864,7 @@ export class Store<St> {
     } = {})
     : Promise<{ actions: Set<KissAction<St>>, triggerAction: KissAction<St> | null }> {
 
+    if (this.isShutdown) throw kissAbort('The store was shut down.');
     // If the condition is already true when `waitActionCondition` is called,
     if (condition(this._actionsInProgress, null)) {
       // Complete and return the actions in progress and the trigger action.
@@ -5041,6 +4891,7 @@ export class Store<St> {
             reject(error);
           },
         };
+        if (this.isShutdown) throw kissAbort('The store was shut down.');
         this._waitActionConditions.push(entry);
 
         timeoutMillis ??= TimeoutException.defaultTimeoutMillis;
@@ -5068,9 +4919,8 @@ export class Store<St> {
    * currently in progress. In this case, if [completeImmediately] is `false`, the method will
    * throw an error if no actions are in progress when the method is called.
    *
-   * Note: Waiting until no actions are in progress should only be done in test, never in
-   * production, as it's very easy to create a deadlock. However, waiting for specific actions to
-   * finish is safe in production, as long as you're waiting for actions you just dispatched.
+   * Pass `[]` or `null` only in tests. Waiting for all actions can cause a deadlock.
+   * In production, pass the specific actions you just dispatched.
    *
    * Timeout: If the condition is not met in `timeoutMillis` milliseconds, the promise rejects
    * with a `TimeoutException`, and the condition stops being checked. The default is 3 seconds,
@@ -5123,8 +4973,6 @@ export class Store<St> {
    * `waitActionType` - Waits until an action of a given type is NOT in progress.
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
-   *
-   * You should only use this method in tests.
    */
   async waitAllActions(
     actions: KissAction<St>[] | null,
@@ -5214,7 +5062,7 @@ export class Store<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitActionType(
     actionType: ActionType<KissAction<St>>,
@@ -5284,7 +5132,7 @@ export class Store<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   async waitAllActionTypes(
     actionTypes: readonly ActionType<KissAction<St>>[],
@@ -5373,12 +5221,13 @@ export class Store<St> {
    * `waitAllActionTypes` - Waits until all actions of the given type are NOT in progress.
    * `waitAnyActionTypeFinishes` - Waits until ANY action of the given types finish dispatching.
    *
-   * You should only use this method in tests.
+   * @visibleForTesting
    */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options?: { timeoutMillis?: number | null, onTimeout?: undefined }
   ): Promise<KissAction<St>>;
+  /** @visibleForTesting */
   waitAnyActionTypeFinishes(
     actionTypes: readonly ActionType<KissAction<St>>[],
     options: { timeoutMillis?: number | null, onTimeout?: () => void }
@@ -5451,7 +5300,7 @@ export class Store<St> {
    * stops being checked. In this case, `onTimeout` is called if you provided it. Otherwise, the
    * timeout is logged with `Store.log()`. To wait with NO timeout, pass `{ timeoutMillis: 0 }`
    * (or -1, or `Infinity`), but note that while it waits, the condition runs on every state change.
-   * A `logOut()` cancels the `dispatchWhen`s that are still waiting: their action is not
+   * A `reset()` cancels the `dispatchWhen`s that are still waiting: their action is not
    * dispatched, and their `onTimeout` is not called.
    *
    * ```ts
@@ -5477,6 +5326,8 @@ export class Store<St> {
       onTimeout?: () => void
     }
   ): void {
+    if (this.isShutdown) return;
+    this._throwIfResetting();
     // Only happens if the condition or `onTimeout` throws. Log it, since nobody awaits `dispatchWhen`.
     const logFailure = (error: unknown) =>
       Store.log(`dispatchWhen failed, and did not dispatch ${action}: ${error}`);
@@ -5492,6 +5343,7 @@ export class Store<St> {
       return;
     }
 
+    if (this.isShutdown) return;
     if (isMet) {
       this._dispatchWhenAction(action);
       return;
@@ -5499,11 +5351,11 @@ export class Store<St> {
 
     let cancelTimer = () => {};
 
-    // Called by `logOut`. Stops checking the condition, and stops the timer.
+    // Called by `reset`. Stops checking the condition, and stops the timer.
     const cancel = () => {
       cancelTimer();
       this._waitConditions = this._waitConditions.filter(c => c !== entry);
-      Store._logLazy(() => `The dispatchWhen of ${action} was cancelled by logOut, or by disposing the store.`);
+      Store._logLazy(() => `The dispatchWhen of ${action} was cancelled by reset, or by disposing the store.`);
     };
 
     const fail = (error: unknown) => {
@@ -5516,7 +5368,7 @@ export class Store<St> {
     // same state change may have been dispatched before, and changed the state. So the condition
     // is checked again: if it's no longer met, it keeps waiting, with the same timeout.
     const dispatchIfStillMet = () => {
-      // Cancelled by `logOut` (possibly dispatched by an earlier action).
+      // Cancelled by `reset` (possibly dispatched by an earlier action).
       if (!this._dispatchWhenCancels.has(cancel)) return;
 
       let isStillMet: boolean;
@@ -5527,6 +5379,7 @@ export class Store<St> {
         return;
       }
 
+      if (!this._dispatchWhenCancels.has(cancel)) return;
       if (isStillMet) {
         cancelTimer();
         this._dispatchWhenCancels.delete(cancel);
@@ -5661,11 +5514,11 @@ function _settleTimeout(
 // them anyway.
 if (typeof Symbol.dispose === 'symbol') {
   Store.prototype[Symbol.dispose] = function (this: Store<any>): void {
-    void this.dispose();
+    void this.shutdown();
   };
 }
 if (typeof Symbol.asyncDispose === 'symbol') {
   Store.prototype[Symbol.asyncDispose] = function (this: Store<any>): Promise<void> {
-    return this.dispose();
+    return this.shutdown();
   };
 }

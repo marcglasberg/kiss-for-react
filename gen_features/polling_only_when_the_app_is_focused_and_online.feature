@@ -66,14 +66,14 @@ Feature: Polling only when the app is focused and online
     Then The action ran once, for the Poll.runNowAndRestart, and the waiting tick is dropped.
     And The polling goes on from the restart.
 
-  Scenario Outline: Clearing the internal action props, or disposing the store, cancels the waiting ticks.
+  Scenario Outline: Resetting or shutting down the store cancels the waiting ticks.
     Given An action that is polling, and a tick is waiting for the app to be focused.
-    When clearInternalActionProps is called (or the store is disposed), and then the app is focused again.
+    When The store resets or shuts down, and then the app is focused again.
     Then The tick does not run.
     Examples: 
-      | How                      |
-      | clearInternalActionProps |
-      | dispose                  |
+      | How      |
+      | reset    |
+      | shutdown |
 
   Scenario: A polling action without these options does not make the store listen to the focus and online sources.
     Given A store with custom focus and online sources.

@@ -252,7 +252,7 @@ Bdd(feature)
       expect(html).toBe('<span>Ann/profile</span>');
       expect(store.state).toEqual({ user: { name: 'Ann' }, count: 0, route: 'profile' });
     } finally {
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -558,7 +558,7 @@ Bdd(feature)
     </StoreProvider>;
     const serverStore = nestedStore(nested, { server: true });
     const html = renderToString(tree(serverStore, []));
-    await serverStore.dispose();
+    await serverStore.shutdown();
     expect(html).toBe('<b>-/Ann/profile/0</b>');
 
     const clientStore = nestedStore();

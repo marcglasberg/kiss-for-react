@@ -137,16 +137,16 @@ Feature: Optimistic sync with push actions
     Then It returns the same number.
     And When it is changed, the requests send the new device ID.
 
-  Scenario: clearInternalActionProps releases the keys, removes the revisions, and stops the actions with a request in flight.
+  Scenario: Reset releases the keys, removes the revisions, and stops the actions with a request in flight.
     Given The like was toggled twice, and the first request is in flight.
-    When The internal action props are cleared.
+    When The store resets with its current state.
     And The like is toggled again.
     Then The new toggle sends its own request right away, with local-revision 1.
     And When the old request finishes, the old action is aborted, without a follow-up request, and without calling onFinish.
 
-  Scenario: After clearInternalActionProps, the server revision saved in the state is still used.
+  Scenario: After a reset, the server revision saved in the state is still used.
     Given A push with server revision 20 was applied, and saved in the state.
-    When The internal action props are cleared.
+    When The store resets with its current state.
     And A push with server revision 15 arrives.
     Then The push is ignored.
 

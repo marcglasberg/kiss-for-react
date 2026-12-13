@@ -99,14 +99,14 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('New events in the initialState given to createStore, new Store or logOut are a warning.')
-  .given('A store created (or logged out) with an initial state that creates a new event.')
+  .scenario('New events in the initialState given to createStore, new Store or store.reset are a warning.')
+  .given('A store created or reset with an initial state that creates a new event.')
   .when('The code is linted, with or without type information.')
   .then('There is a warning on the new event, with a suggestion.')
   .example(val('Type information', true), val('Code', 'export const store = createStore<State>({ initialState: new State(new Evt(), Evt.spent(), EvtState.spent()) });'))
   .example(val('Type information', false), val('Code', 'export const store = createStore({ initialState: new State(new Evt(), Evt.spent(), EvtState.spent()) });'))
   .example(val('Type information', true), val('Code', 'export const store = new Store<State>({ initialState: new State(new Evt(), Evt.spent(), EvtState.spent()) });'))
-  .example(val('Type information', true), val('Code', 'export const store = createStore<State>({ initialState: State.initialState });\nexport const loggedOut = store.logOut({ initialState: new State(new Evt(), Evt.spent(), EvtState.spent()) });'))
+  .example(val('Type information', true), val('Code', 'export const store = createStore<State>({ initialState: State.initialState });\nclass Start extends KissAction<State> { reduce() { return null; } }\nexport const started = store.reset({ initialState: new State(new Evt(), Evt.spent(), EvtState.spent()), resetAction: new Start() });'))
   .run(async (ctx) => {
     const code = imports + stateClass('static initialState = new State(Evt.spent(), Evt.spent(), EvtState.spent());') +
       ctx.example.val('Code') + '\n';
@@ -118,7 +118,7 @@ Bdd(feature)
 
 Bdd(feature)
   .scenario('New events outside the initial state are fine.')
-  .given('New events created in a reducer, in a plain function, and in an unrelated static field.')
+  .given('New events created in a reducer, in a function, in a form reset and in an unrelated static field.')
   .when('The code is linted.')
   .then('There are no warnings.')
   .run(async (_) => {
@@ -131,6 +131,8 @@ class Samples {
   static sample = new State(new Evt(), new Evt('x'), new EvtState('p'));
 }
 export function makeEvent() { return new Evt(); }
+const form = { reset(_options: unknown) {} };
+form.reset({ initialState: new Evt() });
 export { ChangeText, Samples };
 `;
     expect(lint(rule, code).messages).toEqual([]);

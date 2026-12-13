@@ -1,6 +1,9 @@
 import { ClassOrEnum, Serializer } from './Esserializer';
+import { getBuiltinTypeByConstructor } from './Esserializer/builtins';
+import { getSerializeValueWithClassName } from './Esserializer/serializer';
 import { getClassKey, isClass, isNativeFunction } from './Esserializer/general';
 import { Persistor } from './Persistor';
+import { validateTypeName } from './stateClass';
 import { StoreException } from './StoreException';
 
 /**
@@ -33,11 +36,18 @@ import { StoreException } from './StoreException';
  *   );
  * ```
  *
- * Classes are saved by their class name. Production builds usually minify class names
- * (`TodoItem` becomes `e`), which would make different classes collide, and change the saved
- * names from one app version to the next. To prevent this, either turn off class name
- * minification in your bundler (see kissforreact.org), or give each state class a stable
- * name with a static `typeName`:
+ * Production builds can shorten class names (`TodoItem` becomes `e`). This is
+ * called minification. Different classes can end up with the same name, and
+ * the same class can get a different name in the next app version. If
+ * `ClassPersistor` used those names, it could restore a saved object as the
+ * wrong class or fail to restore it at all.
+ *
+ * For this reason, `ClassPersistor` requires each custom class in
+ * `classesToSerialize` to have its own stable name, even when minification
+ * is disabled. Keep that name across builds and class renames so older
+ * saved data can still be read.
+ *
+ * Give each class a stable name with a static `typeName`:
  *
  * ```ts
  * class TodoItem {
@@ -46,12 +56,13 @@ import { StoreException } from './StoreException';
  * }
  * ```
  *
- * A `typeName` is not inherited: subclasses need their own. The `ClassPersistor` throws a
- * `StoreException` when it's created, if it finds class names are minified and some class has
- * no `typeName`, or if two classes are saved under the same name. A class with no `typeName`
- * whose name looks minified (one or two characters, starting with a lowercase letter, `_` or
- * `$`, like `e` or `ab`) also makes it throw, even if the rest of the code is not minified.
- * Built-in classes, like `Date`, are not checked, as they are not saved by their name.
+ * If you use decorators, `@stateClass('TodoItem')` can supply the name instead.
+ * Each subclass needs its own name. The constructor throws a StoreException
+ * for missing, invalid or duplicate names. Built-in types need no name.
+ *
+ * To catch missing names before you run the app, set the ESLint rule
+ * `'kiss-for-react/missing-type-name': 'warn'`. It is off by default.
+ * It also reports conflicting names in `typeName` and `@stateClass`.
  */
 export class ClassPersistor<St> extends Persistor<St> {
 
@@ -92,52 +103,31 @@ export class ClassPersistor<St> extends Persistor<St> {
     this.checkClassNames();
   }
 
-  /**
-   * Returns true if the bundler is minifying class names. Since the bundler minifies this library
-   * together with the app, we know class names are minified if this class lost its own name.
-   */
-  protected classNamesAreMinified(): boolean {
-    return ClassPersistor.name !== 'ClassPersistor';
-  }
+  // Also check nested values on save, even if the app omitted a class from the list.
+  private static stableName(c: {name: string}): string {
+    if (!Object.prototype.hasOwnProperty.call(c, 'typeName'))
+      throw new StoreException(
+        `ClassPersistor requires class "${c.name}" to have its own stable name. ` +
+        `Use static readonly typeName = 'TodoItem'; or @stateClass('TodoItem').`);
 
-  /**
-   * Returns true if the class name looks minified: one or two characters, starting with a
-   * lowercase letter, `_` or `$`, like `e`, `ab` or `$e`. Normal names, like `myState`, don't.
-   */
-  private static looksMinified(name: string | undefined): boolean {
-    return /^[a-z_$][\w$]?$/.test(name ?? '');
+    const key = getClassKey(c);
+    validateTypeName(c, key);
+    return key;
   }
 
   private checkClassNames() {
-    const minified = this.classNamesAreMinified();
-    const classByKey = new Map<string, any>();
+    const classByKey = new Map<string, ClassOrEnum>();
 
     for (const c of this.classesToSerialize) {
       if (typeof c !== 'function' || !isClass(c)) continue; // Enums.
-      if (isNativeFunction(c)) continue; // Built-in classes, like Date, are not saved by their name.
+      if (isNativeFunction(c) || getBuiltinTypeByConstructor(c)) continue;
 
-      const hasTypeName = Object.prototype.hasOwnProperty.call(c, 'typeName');
-      const key = getClassKey(c);
-
-      if (hasTypeName) {
-        if (typeof key !== 'string' || key.length === 0)
-          throw new StoreException(
-            `The static typeName of class "${c.name}" must be a non-empty string.`);
-      }
-      //
-      else if (minified || ClassPersistor.looksMinified(key))
-        throw new StoreException(
-          `Class names are being minified (found class "${key}"), so the ClassPersistor can't ` +
-          `save the state by class name. Either turn off class name minification in your ` +
-          `bundler (see "Class names and minification" in the persistor docs at kissforreact.org), ` +
-          `or add a static typeName to each state class, ` +
-          `like: static readonly typeName = 'TodoItem';`);
-
+      const key = ClassPersistor.stableName(c);
       const previous = classByKey.get(key);
       if (previous !== undefined && previous !== c)
         throw new StoreException(
           `Two different state classes are saved under the same name "${key}". ` +
-          `Give one of them a different static typeName.`);
+          `Give one of them a different saved name.`);
 
       classByKey.set(key, c);
     }
@@ -162,12 +152,16 @@ export class ClassPersistor<St> extends Persistor<St> {
     return Serializer.deserialize(serializedString);
   }
 
+  private serializeClassState(state: St): string {
+    const serialized = getSerializeValueWithClassName(state, {}, ClassPersistor.stableName);
+    return JSON.stringify(serialized);
+  }
+
   /**
    * Save an initial-state to the persistence.
    */
   async saveInitialState(state: St) {
-    const serializedString = Serializer.serialize(state);
-    await this.saveSerialized(serializedString);
+    await this.saveSerialized(this.serializeClassState(state));
   }
 
   /**
@@ -181,8 +175,7 @@ export class ClassPersistor<St> extends Persistor<St> {
    * We assume the state is small, and we save `newState` everytime, ignoring `lastPersistedState`.
    */
   async persistDifference(_lastPersistedState: St | null, newState: St) {
-    const serializedString = Serializer.serialize(newState);
-    await this.saveSerialized(serializedString);
+    await this.saveSerialized(this.serializeClassState(newState));
   }
 }
 

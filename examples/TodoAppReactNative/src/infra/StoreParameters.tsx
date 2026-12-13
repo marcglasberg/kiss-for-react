@@ -10,7 +10,7 @@ import { Filter } from '../business/Filter';
 export const persistor = new ClassPersistor<State>(
   async () => await AsyncStorage.getItem('state'),
   async (serialized) => await AsyncStorage.setItem('state', serialized),
-  async () => await AsyncStorage.clear(),
+  async () => await AsyncStorage.removeItem('state'),
   [State, TodoList, TodoItem, Filter] // All custom classes in the state (except native JavaScript ones).
 );
 

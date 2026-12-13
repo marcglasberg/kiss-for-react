@@ -156,31 +156,20 @@ Feature: Store props
     Then The other prop is disposed only once.
     And The new prop is kept, since it was set after the disposal started.
 
-  Scenario: Clearing the internal action props does not touch the store props.
+  Scenario: Shutdown removes and disposes all props, including ones added after shutdown.
     Given A store with a disposable prop.
-    When The internal action props are cleared.
-    Then The prop is still there, and was not disposed.
+    When The store shuts down and a new resource arrives.
+    Then Both resources are disposed once and the store keeps neither.
 
-  Scenario: Shutting down the store does not dispose the props.
-    Given A store with a disposable prop.
-    When The store is shut down.
-    Then The prop is still there, and was not disposed.
-
-  Scenario: Logging out keeps the props, by default.
+  Scenario: Reset disposes each prop once.
     Given A store with a disposable prop.
     When The store logs out.
-    Then The prop is still there, and was not disposed.
+    Then The store disposes and removes the prop.
 
-  Scenario: Logging out can dispose all the props.
+  Scenario: Reset removes all props immediately.
     Given A store with disposable props.
-    When The store logs out with disposeProps true.
-    Then All props are disposed and removed, before logOut waits.
-
-  Scenario: Logging out can dispose only some of the props.
-    Given A store with a prop that belongs to the user, and a prop that belongs to the app.
-    When The store logs out with a disposeProps predicate that selects the user prop.
-    Then The user prop is disposed and removed.
-    And The app prop is kept.
+    When The store starts a reset.
+    Then All props are disposed and removed, before reset waits for asynchronous cleanup.
 
   Scenario: Each store has its own props.
     Given Two stores.
@@ -195,12 +184,11 @@ Feature: Store props
     And The second prop is kept, and not disposed.
     And The error is given to the errorObserver, with a null action.
 
-  Scenario: Logging out with a disposeProps predicate that throws still finishes, and the store keeps working.
-    Given A store with an errorObserver, and a disposable prop.
-    When The store logs out with a disposeProps predicate that throws.
-    Then The logOut finishes, and the error is given to the errorObserver.
-    And The prop is kept.
-    And The store accepts new actions, and can log out again.
+  Scenario: When a disposer fails, reset removes every prop and allows another attempt.
+    Given A prop whose disposal fails, and another disposable prop.
+    When The store resets.
+    Then The observer receives the error and reset rejects with the same error.
+    And The store removes both props, accepts new actions and can reset again.
 
   Scenario: A dispose that throws a value which cannot be converted to a string is still logged, without failing.
     Given A store with a logger and no errorObserver, and three props.

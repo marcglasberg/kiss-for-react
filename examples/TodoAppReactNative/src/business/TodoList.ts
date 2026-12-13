@@ -1,6 +1,7 @@
 import { Filter } from './Filter';
 
 export class TodoItem {
+  static readonly typeName = 'TodoItem';
   constructor(
     public text: string,
     public completed: boolean = false) {
@@ -29,6 +30,7 @@ export class TodoItem {
 }
 
 export class TodoList {
+  static readonly typeName = 'TodoList';
 
   static empty: TodoList = new TodoList();
 

@@ -13,7 +13,7 @@ import { createRoot } from "react-dom/client";
 export const persistor = new ClassPersistor<State>(
   async () => window.localStorage.getItem('state'),
   async (serialized: string) => window.localStorage.setItem('state', serialized),
-  async () => window.localStorage.clear(),
+  async () => window.localStorage.removeItem('state'),
   [State, TodoList, TodoItem, Filter]
 );
 

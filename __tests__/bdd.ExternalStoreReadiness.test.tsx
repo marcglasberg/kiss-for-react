@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import React, { act, useEffect, useState } from 'react';
@@ -422,11 +423,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Mounted components see the state reset by logOut.')
+  .scenario('Mounted components see the state reset by reset.')
   .given('A store [Persistor], with a mounted component that shows the state, after some actions changed it.')
-  .when('logOut is called with a new initial state.')
-  .then('The component shows the new initial state.')
-  .and('With a persistor, the saved state is deleted and the new initial state is persisted; a failure to delete is still thrown.')
+  .when('reset is called with a new initial state.')
+  .then('On success the component shows the new initial state and the persistor saves it.')
+  .and('If deleting the saved state fails, reset rejects and the component keeps showing the previous state.')
   .example(val('Persistor', 'without a persistor'))
   .example(val('Persistor', 'with a persistor'))
   .example(val('Persistor', 'with a persistor that fails to delete'))
@@ -451,16 +452,18 @@ Bdd(feature)
 
     let thrown: unknown = null;
     await act(async () => {
-      await store.logOut({ initialState: new State(100, 'fresh'), throttle: 0, actionsThrottle: 0 }).catch((e) => thrown = e);
+      await store.reset({ initialState: new State(100, 'fresh'), resetAction: new NoOpResetAction() }).catch((e) => thrown = e);
     });
 
-    expect(m.text()).toBe('ready=true,count=100,name=fresh');
-    expect(stats.commits[stats.commits.length - 1]).toBe('ready=true,count=100,name=fresh');
+    const failed = kind === 'with a persistor that fails to delete';
+    const expected = failed ? 'ready=true,count=0,name=user' : 'ready=true,count=100,name=fresh';
+    expect(m.text()).toBe(expected);
+    expect(stats.commits[stats.commits.length - 1]).toBe(expected);
     if (persistor !== undefined) {
       expect(persistor.deleteCount).toBe(1);
-      expect(persistor.savedState).toEqual(new State(100, 'fresh'));
+      expect(persistor.savedState).toEqual(failed ? new State(0, 'user') : new State(100, 'fresh'));
     }
-    if (kind === 'with a persistor that fails to delete') {
+    if (failed) {
       expect(String(thrown)).toContain('delete failed');
       expect(observed).toEqual(['Error: delete failed']);
     } else {

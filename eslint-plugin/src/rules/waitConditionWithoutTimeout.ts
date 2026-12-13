@@ -11,9 +11,8 @@ import { createRule, getTypeInfo, isTestFile, unwrap, isAnyOrUnknown } from '../
  * store.dispatchWhen(new BuyStock('IBM'), (state) => state.price >= 100, { timeoutMillis: 60_000 }); // OK
  * ```
  *
- * While the wait is pending, its condition runs on every state change. A `waitCondition` can't
- * be cancelled, and only `logOut()` cancels a `dispatchWhen`. A wait without a timeout may never
- * end.
+ * While the wait is pending, its condition runs on every state change. Resetting or
+ * disposing the store aborts the wait and cancels pending dispatches.
  *
  * It checks the methods of the store, of `useStore()`, and of actions (`this.waitCondition`), and
  * the function returned by `useDispatchWhen()`. With type information, the object must be a Kiss
@@ -61,7 +60,9 @@ export default createRule({
         if (!options || options.type === AST_NODE_TYPES.SpreadElement) return;
         const timeout = timeoutProperty(unwrap(options));
         if (!timeout || !isNoTimeout(unwrap(timeout.value))) return;
-        const cancel = method === 'waitCondition' ? 'it can\'t be cancelled' : 'only a `logOut()` cancels it';
+        const cancel = method === 'waitCondition'
+          ? 'store.reset() or store.shutdown() aborts the wait'
+          : 'store.reset() or store.shutdown() cancels the dispatch';
         context.report({node: timeout, messageId: 'noTimeout', data: {method, cancel}});
       },
     };

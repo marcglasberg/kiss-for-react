@@ -26,11 +26,16 @@ import { findInheritedBuiltinType, getBuiltinTypeByConstructor } from './builtin
  * object properties, which are skipped), circular references, and built-in classes that
  * are not supported (like `WeakMap` or `Promise`).
  */
-function getSerializeValueWithClassName(target: any, options: SerializeOptions = {}): any {
-  return new Serializer().serialize(target, options);
+function getSerializeValueWithClassName(
+  target: any,
+  options: SerializeOptions = {},
+  classKey: (cls: {name: string}) => string = getClassKey,
+): any {
+  return new Serializer(classKey).serialize(target, options);
 }
 
 class Serializer {
+  constructor(private readonly classKey: (cls: {name: string}) => string) {}
 
   /** The objects being serialized, from the top-level one down to the current one. */
   private readonly ancestors = new Set<object>();
@@ -97,7 +102,7 @@ class Serializer {
     }
 
     // A user class.
-    const className = getClassKey(constructor);
+    const className = this.classKey(constructor);
     if (className.startsWith(BUILTIN_PREFIX)) {
       throw new Error(`Cannot serialize class "${className}": class names can't start with "${BUILTIN_PREFIX}".`);
     }

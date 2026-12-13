@@ -1,7 +1,10 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
-import { KissAction, Persistor, Store } from '../src';
+import { KissAction, Persistor, Store, StoreException } from '../src';
 import { delayMillis } from '../src/utils';
+
+import { Deferred } from './fixtures/deferred';
 
 reporter(new FeatureFileReporter());
 
@@ -10,10 +13,10 @@ const logger = (_: any) => {
 };
 
 Bdd(feature)
-  .scenario('After logOut, the store state is the given initial-state.')
+  .scenario('After reset, the store state is the given initial-state.')
   .given('A store with a persistor, and a state that was changed by actions.')
-  .when('We call logOut with a new initial-state.')
-  .then('When logOut returns, the store state is the initial-state.')
+  .when('We call reset with a new initial-state.')
+  .then('When reset returns, the store state is the initial-state.')
   .run(async (_) => {
     const persistor = new RecordingPersistor();
     const store = await createStore(persistor);
@@ -22,14 +25,14 @@ Bdd(feature)
     store.dispatch(new Increment());
     expect(store.state.count).toBe(2);
 
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     expect(store.state.count).toBe(0);
   });
 
 Bdd(feature)
-  .scenario('logOut deletes the persisted state, and then persists the initial-state.')
+  .scenario('reset deletes the persisted state, and then persists the initial-state.')
   .given('A store with a persistor, and a persisted state.')
-  .when('We call logOut.')
+  .when('We call reset.')
   .then('The persisted state is deleted.')
   .and('The initial-state is persisted afterwards.')
   .run(async (_) => {
@@ -41,7 +44,7 @@ Bdd(feature)
     expect(persistor.savedState?.count).toBe(1);
     persistor.record = [];
 
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
 
     expect(persistor.record).toEqual([
       'delete',
@@ -51,10 +54,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('logOut waits until all the logout work is done before returning.')
+  .scenario('reset waits until all the logout work is done before returning.')
   .given('A store with a slow persistor.')
-  .when('We await logOut.')
-  .then('It returns only after the throttle, the deletion, and the persistence of the initial-state.')
+  .when('We await reset.')
+  .then('It returns only after the deletion and the persistence of the initial-state.')
   .run(async (_) => {
     const persistor = new RecordingPersistor(50);
     const store = await createStore(persistor);
@@ -64,19 +67,19 @@ Bdd(feature)
     expect(persistor.savedState?.count).toBe(1);
 
     const start = Date.now();
-    await store.logOut({ initialState: new State(0), throttle: 100, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     const elapsed = Date.now() - start;
 
-    // Throttle 100 + delete 50 + persist 50.
-    expect(elapsed).toBeGreaterThanOrEqual(190);
+    // Delete 50 + persist 50.
+    expect(elapsed).toBeGreaterThanOrEqual(90);
     expect(store.state.count).toBe(0);
     expect(persistor.savedState?.count).toBe(0);
   });
 
 Bdd(feature)
-  .scenario('After logOut, the persistor keeps persisting new state changes.')
+  .scenario('After reset, the persistor keeps persisting new state changes.')
   .given('A store with a persistor.')
-  .when('We call logOut.')
+  .when('We call reset.')
   .and('Then dispatch an action that changes the state.')
   .then('The new state is persisted.')
   .and('The persistor is not paused.')
@@ -85,7 +88,7 @@ Bdd(feature)
     const store = await createStore(persistor);
 
     store.dispatch(new Increment());
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     expect(persistor.savedState?.count).toBe(0);
 
     store.dispatch(new Increment());
@@ -97,21 +100,21 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('During logOut the store does not accept new actions. After logOut it does.')
+  .scenario('During reset the store does not accept new actions. After reset it does.')
   .given('A store with a persistor.')
-  .when('We dispatch an action while logOut is running.')
-  .then('The action is ignored.')
-  .and('Actions dispatched after logOut returns are accepted.')
+  .when('We dispatch an action while reset is running.')
+  .then('Dispatch throws a StoreException without running the action.')
+  .and('Actions dispatched after reset returns are accepted.')
   .run(async (_) => {
     const persistor = new RecordingPersistor();
     const store = await createStore(persistor);
 
-    const logOutPromise = store.logOut({ initialState: new State(0), throttle: 50, actionsThrottle: 10 });
+    const resetPromise = store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
 
-    store.dispatch(new Increment());
+    expect(() => store.dispatch(new Increment())).toThrow(StoreException);
     expect(store.state.count).toBe(0);
 
-    await logOutPromise;
+    await resetPromise;
     expect(store.state.count).toBe(0);
 
     store.dispatch(new Increment());
@@ -119,54 +122,36 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('logOut waits for running actions to finish before deleting the state.')
-  .given('A store with a persistor, and an async action that is running.')
-  .when('We call logOut with a short throttle and a long actionsThrottle.')
-  .then('The state is only deleted after the action finishes.')
-  .and('The final store state is the initial-state, not the state the action created.')
-  .run(async (_) => {
+  .scenario('A late result cannot overwrite the state saved by reset.')
+  .given('A store with a persistor and an action waiting for a response.')
+  .when('The store resets and then the response arrives.')
+  .then('Both the store and the persistor keep the new state.')
+  .run(async () => {
     const persistor = new RecordingPersistor();
     const store = await createStore(persistor);
-    persistor.record = [];
+    const response = new Deferred();
+    class SlowIncrement extends KissAction<State> {
+      async reduce() {
+        await response.promise;
+        return (state: State) => new State(state.count + 1);
+      }
+    }
 
-    store.dispatch(new SlowIncrement(100));
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 1000 });
-
-    // The state created by the action is not persisted, since the persistor is paused.
-    expect(persistor.record).toEqual([
-      'delete',
-      'persist 0',
-    ]);
-    expect(store.state.count).toBe(0);
+    const running = store.dispatchAndWait(new SlowIncrement());
+    await store.reset({ initialState: new State(8), resetAction: new NoOpResetAction() });
     expect(store.isWaiting(SlowIncrement)).toBe(false);
-    expect(persistor.deletedAfter).toEqual(['action finished']);
+    expect(persistor.savedState?.count).toBe(8);
+    response.resolve();
+    expect((await running).isDispatchAborted).toBe(true);
+    expect(store.state.count).toBe(8);
+    expect(persistor.record).toEqual(['delete', 'persist 8']);
   });
 
 Bdd(feature)
-  .scenario('logOut does not wait for running actions longer than actionsThrottle.')
-  .given('A store with a persistor, and an async action that takes very long.')
-  .when('We call logOut with a short actionsThrottle.')
-  .then('The state is deleted and logOut returns, without waiting for the action.')
-  .run(async (_) => {
-    const persistor = new RecordingPersistor();
-    const store = await createStore(persistor);
-
-    store.dispatch(new SlowIncrement(1000));
-
-    const start = Date.now();
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 50 });
-    const elapsed = Date.now() - start;
-
-    expect(elapsed).toBeLessThan(500);
-    expect(store.state.count).toBe(0);
-    expect(persistor.savedState?.count).toBe(0);
-  });
-
-Bdd(feature)
-  .scenario('logOut cancels a pending throttled persistence.')
+  .scenario('reset cancels a pending throttled persistence.')
   .given('A store with a persistor that has a throttle.')
   .and('A state change that is waiting for the throttle to persist.')
-  .when('We call logOut.')
+  .when('We call reset.')
   .then('The pending state is never persisted.')
   .run(async (_) => {
     const persistor = new RecordingPersistor(0, 200);
@@ -179,7 +164,7 @@ Bdd(feature)
     await delayMillis(10);
     expect(persistor.record).toEqual(['persist 1']);
 
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     await delayMillis(300);
 
     expect(persistor.record).toEqual([
@@ -191,12 +176,12 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('logOut called while the state is being persisted waits for that persistence to finish.')
+  .scenario('reset called while the state is being persisted waits for that persistence to finish.')
   .given('A store with a slow persistor.')
   .and('A state change that is currently being persisted.')
-  .when('We call logOut and await it.')
+  .when('We call reset and await it.')
   .then('The state is only deleted after the ongoing persistence finishes.')
-  .and('logOut only returns after the whole logout is done.')
+  .and('reset only returns after the whole logout is done.')
   .run(async (_) => {
     const persistor = new RecordingPersistor(100);
     const store = await createStore(persistor);
@@ -206,7 +191,7 @@ Bdd(feature)
     await delayMillis(10);
     expect(persistor.record).toEqual(['persist 1']); // Still persisting.
 
-    await store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
 
     expect(persistor.record).toEqual([
       'persist 1',
@@ -225,24 +210,24 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('logOut restores the store and the persistor even if deleting the state fails.')
+  .scenario('reset keeps persistence paused when deleting the state fails.')
   .given('A store with a persistor whose deleteState throws.')
-  .when('We call logOut.')
-  .then('logOut rejects with the error.')
-  .and('The store accepts actions again, and the persistor is not paused.')
+  .when('We call reset.')
+  .then('reset rejects with the error.')
+  .and('The store accepts actions again and keeps persistence paused.')
   .run(async (_) => {
     const persistor = new RecordingPersistor();
     const store = await createStore(persistor);
     persistor.failDelete = true;
 
     await expect(
-      store.logOut({ initialState: new State(0), throttle: 10, actionsThrottle: 10 })
+      store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() })
     ).rejects.toThrow('delete failed');
 
     store.dispatch(new Increment());
     await delayMillis(10);
     expect(store.state.count).toBe(1);
-    expect(persistor.savedState?.count).toBe(1);
+    expect(persistor.savedState?.count).toBe(0);
   });
 
 async function createStore(persistor: RecordingPersistor): Promise<Store<State>> {
@@ -266,25 +251,9 @@ class Increment extends KissAction<State> {
   }
 }
 
-let lastSlowActionFinished = false;
-
-class SlowIncrement extends KissAction<State> {
-  constructor(readonly millis: number) {
-    super();
-  }
-
-  async reduce() {
-    lastSlowActionFinished = false;
-    await delayMillis(this.millis);
-    lastSlowActionFinished = true;
-    return (state: State) => new State(state.count + 1);
-  }
-}
-
 class RecordingPersistor extends Persistor<State> {
   savedState: State | null = null;
   record: string[] = [];
-  deletedAfter: string[] = [];
   failDelete = false;
   initialized = false;
 
@@ -298,15 +267,13 @@ class RecordingPersistor extends Persistor<State> {
   }
 
   async saveInitialState(state: State) {
-    await delayMillis(this.delay);
-    this.savedState = state;
+    await super.saveInitialState(state);
     this.initialized = true;
   }
 
   async deleteState() {
     if (this.failDelete) throw new Error('delete failed');
     this.record.push('delete');
-    if (lastSlowActionFinished) this.deletedAfter.push('action finished');
     await delayMillis(this.delay);
     this.savedState = null;
   }

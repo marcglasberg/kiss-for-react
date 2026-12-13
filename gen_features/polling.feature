@@ -145,7 +145,7 @@ Feature: Polling
 
   Scenario: Shutting down the store stops all the polling.
     Given An action that is polling.
-    When The store is shut down, and then turned on again.
+    When The store shuts down.
     Then There are no more ticks.
 
   Scenario: The custom wrapReduce of a polling action wraps its reducer.

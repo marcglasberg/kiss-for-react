@@ -46,9 +46,11 @@ function createEslint(): ESLint {
   allRules['kiss-for-react/prefer-function-actions'] = 'off';
   allRules['kiss-for-react/prefer-class-state'] = 'off';
   allRules['kiss-for-react/prefer-plain-object-state'] = 'off';
+  allRules['kiss-for-react/missing-state-class'] = 'off';
+  allRules['kiss-for-react/missing-type-name'] = 'off';
   for (const name of Object.keys(plugin.rules)) {
     const rule = `kiss-for-react/${name}`;
-    if (!NAMING_RULES.includes(rule) && name !== 'missing-state-class') allRules[rule] ??= 'warn';
+    if (!NAMING_RULES.includes(rule)) allRules[rule] ??= 'warn';
   }
   return new ESLint({
     cwd: demoDir,
@@ -68,7 +70,7 @@ function createEslint(): ESLint {
       {files: ['plain-object-state.ts'], rules: {'kiss-for-react/prefer-plain-object-state': 'warn'}},
       {
         files: ['state-annotations.ts'],
-        rules: {'kiss-for-react/missing-state-class': 'warn'},
+        rules: {'kiss-for-react/missing-state-class': 'warn', 'kiss-for-react/missing-type-name': 'warn'},
       },
       {
         files: ['naming.ts'],

@@ -46,9 +46,9 @@ Feature: Environment, dependencies and configuration
     When An action fails in each store.
     Then Only the error of the production store is sent to the monitoring service.
 
-  Scenario: logOut and clearInternalActionProps keep the environment, the dependencies and the configuration.
+  Scenario: Reset keeps the environment, the dependencies and the configuration.
     Given A store with an environment, disposable dependencies and a disposable configuration.
-    When logOut is called, disposing the props, and clearInternalActionProps is called.
+    When The store resets.
     Then The environment, the dependencies and the configuration are the same, and were not disposed.
 
   Scenario: Disposing the store disposes the dependencies and the configuration, after the props.

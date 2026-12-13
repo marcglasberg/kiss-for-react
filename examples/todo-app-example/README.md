@@ -51,15 +51,9 @@ But be sure to use the newest package version.
 
 ## Vite configuration
 
-The `vite.config.ts` file has two settings worth knowing about:
-
-* `resolve.dedupe: ['react', 'react-dom']` is only needed here, because Kiss is linked from the
-  repository root, which has its own copy of React. Without it, the app would load two copies of
-  React and the hooks would fail.
-
-* `build.rolldownOptions.output.keepNames: true` is needed in **any** project that uses Kiss's
-  `ClassPersistor`, because it saves and restores the state using the class names. Without it,
-  the production build minifies the class names, and the persisted state can't be restored.
+The `resolve.dedupe` setting keeps the app and the linked Kiss package on one
+copy of React. The state classes declare a stable `typeName` for `ClassPersistor`,
+so Vite can shorten class names in production.
 
 ## Importing
 

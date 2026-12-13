@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { AsyncReducer, configureActions, KissAction, Poll, Store, UserException } from '../src';
@@ -76,7 +77,7 @@ Bdd(feature)
     expect(store.state.count).toBe(ctx.example.val('Expected'));
     const open = new Gate(); open.open(); await other.dispatchAndWait(Save(10, open));
     expect(other.state.count).toBe(10);
-    await store.dispose(); await other.dispose();
+    await store.shutdown(); await other.shutdown();
   });
 
 Bdd(feature)
@@ -95,7 +96,7 @@ Bdd(feature)
       const first = store.dispatchAndWait(Save(1)), second = store.dispatchAndWait(Save(3));
       await jest.advanceTimersByTimeAsync(30); await Promise.all([first, second]);
       expect(store.state.count).toBe(3);
-      await store.dispose();
+      await store.shutdown();
     } finally { jest.useRealTimers(); }
   });
 
@@ -127,18 +128,18 @@ Bdd(feature)
       store.dispatch(Count(Poll.stop)); const stopped = store.state.count;
       await jest.advanceTimersByTimeAsync(300); expect(store.state.count).toBe(stopped);
       store.dispatch(Count(Poll.once)); expect(store.state.count).toBe(stopped + 1);
-      store.dispatch(Count(Poll.start)); await store.dispose(); const disposed = store.state.count;
+      store.dispatch(Count(Poll.start)); await store.shutdown(); const disposed = store.state.count;
       await jest.advanceTimersByTimeAsync(300); expect(store.state.count).toBe(disposed);
       expect(new Set(instances).size).toBe(instances.length);
       expect(new Set(instances.map(action => action.constructor)).size).toBe(1);
-    } finally { await store.dispose(); jest.useRealTimers(); }
+    } finally { await store.shutdown(); jest.useRealTimers(); }
   });
 
 Bdd(feature)
   .scenario('Logout prevents an old function action from dispatching stale child work.')
   .given('A parent action waiting for a request and a stored resource with cleanup.')
   .when('The store logs out before the parent request finishes and then disposes its resources.')
-  .then('Neither the old result nor child work changes the new session state, and resources are released.')
+  .then('Neither the old result nor child work changes the state after reset, and resources are released.')
   .run(async () => {
     const gate = new Gate(), store = newStore();
     let disposed = 0;
@@ -150,8 +151,8 @@ Bdd(feature)
     });
     store.setProp('resource', {}, { dispose: () => { disposed++; } });
     const pending = store.dispatchAndWait(Parent());
-    await store.logOut({ initialState: { count: 0 }, throttle: 0, actionsThrottle: 0 });
-    gate.open(); await pending; await store.dispose();
+    await store.reset({ initialState: { count: 0 }, resetAction: new NoOpResetAction() });
+    gate.open(); await pending; await store.shutdown();
     expect(store.state.count).toBe(0);
     expect(disposed).toBe(1);
   });
@@ -180,5 +181,5 @@ Bdd(feature)
       await store.dispatchAndWait(Offline());
       expect(store.exceptionFor(Offline)?.message).toBe('offline');
       expect(store.state.count).toBe(0);
-    } finally { await store.dispose(); jest.useRealTimers(); }
+    } finally { await store.shutdown(); jest.useRealTimers(); }
   });

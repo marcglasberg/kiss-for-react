@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Persistor, Store } from '../src';
@@ -11,15 +12,15 @@ const feature = new Feature('LogOut failures');
 type Observer = 'no errorObserver' | 'returns null' | 'returns the error' | 'returns another error';
 
 Bdd(feature)
-  .scenario('If deleting the persisted state fails, logOut still resets the state, and then rejects.')
+  .scenario('If deleting the persisted state fails, reset rejects before replacing the state.')
   .given('A store with a persistor, and a saved state.')
   .and('The persistor fails to delete the saved state.')
   .and('The store has <Observer>.')
-  .when('We call logOut with a new initial-state.')
-  .then('The store state is the initial-state.')
-  .and('The initial-state is saved, and the old state is not saved again.')
-  .and('The errorObserver got the delete error, with a null action, before logOut rejected.')
-  .and('logOut rejects with the delete error.')
+  .when('We call reset with a new initial-state.')
+  .then('The store and the persistor keep their previous state.')
+  .and('The persistor does not attempt an initial save.')
+  .and('The errorObserver got the delete error, with a null action, before reset rejected.')
+  .and('reset rejects with the delete error.')
   .and('There is no unhandled promise rejection.')
   .example(val('Observer', 'no errorObserver'))
   .example(val('Observer', 'returns null'))
@@ -39,12 +40,12 @@ Bdd(feature)
     persistor.record = [];
 
     // When:
-    const { rejection, unhandled, observedWhenRejected } = await logOutAndCatch(store, observed);
+    const { rejection, unhandled, observedWhenRejected } = await resetAndCatch(store, observed);
 
     // Then:
-    expect(store.state.count).toBe(0);
-    expect(persistor.savedState?.count).toBe(0);
-    expect(persistor.record).toEqual(['delete (failed)', 'persist 0']);
+    expect(store.state.count).toBe(2);
+    expect(persistor.savedState?.count).toBe(2);
+    expect(persistor.record).toEqual(['delete (failed)']);
     if (observer === 'no errorObserver') expect(observedWhenRejected).toEqual([]);
     else {
       expect(observedWhenRejected.map(o => o.error.message)).toEqual(['delete failed']);
@@ -55,16 +56,16 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('If saving the initial-state fails, logOut still resets the state, and then rejects.')
+  .scenario('If saving the initial-state fails, reset still resets the state, and then rejects.')
   .given('A store with a persistor, and a saved state.')
   .and('The persistor deletes the saved state, but fails to save the initial-state.')
   .and('The store has <Observer>.')
-  .when('We call logOut with a new initial-state.')
+  .when('We call reset with a new initial-state.')
   .then('The store state is the initial-state.')
-  .and('The errorObserver got the save error, with a null action, before logOut rejected.')
-  .and('logOut rejects with the save error.')
+  .and('The errorObserver got the save error, with a null action, before reset rejected.')
+  .and('reset rejects with the save error.')
   .and('There is no unhandled promise rejection.')
-  .and('When persistence resumes after logOut, it tries again, and saves the initial-state.')
+  .and('Only an explicit resume retries the failed initial save.')
   .example(val('Observer', 'no errorObserver'))
   .example(val('Observer', 'returns null'))
   .example(val('Observer', 'returns the error'))
@@ -81,7 +82,7 @@ Bdd(feature)
     persistor.record = [];
 
     // When:
-    const { rejection, unhandled, observedWhenRejected } = await logOutAndCatch(store, observed);
+    const { rejection, unhandled, observedWhenRejected } = await resetAndCatch(store, observed);
 
     // Then:
     expect(store.state.count).toBe(0);
@@ -92,19 +93,22 @@ Bdd(feature)
     }
     expect(rejection?.error.message).toBe('disk full');
     expect(unhandled).toEqual([]);
+    expect(persistor.record).toEqual(['delete', 'persist 0 (failed)']);
+    expect(persistor.savedState).toBeNull();
+    store.resumePersistor();
     expect(persistor.record).toEqual(['delete', 'persist 0 (failed)', 'persist 0']);
     expect(persistor.savedState?.count).toBe(0);
   });
 
 Bdd(feature)
-  .scenario('If deleting the state and saving the initial-state both fail, logOut rejects with the delete error.')
+  .scenario('If deletion fails, the initial save is skipped even when it would fail too.')
   .given('A store with a persistor, and a saved state.')
   .and('The persistor fails to delete the saved state, and fails to save the initial-state.')
   .and('The store has an errorObserver.')
-  .when('We call logOut with a new initial-state.')
-  .then('The store state is the initial-state.')
-  .and('The errorObserver got the delete error and then the save error, before logOut rejected.')
-  .and('logOut rejects with the delete error.')
+  .when('We call reset with a new initial-state.')
+  .then('The store state is unchanged.')
+  .and('The errorObserver receives only the delete error.')
+  .and('reset rejects with the delete error.')
   .run(async (_) => {
     // Given:
     const persistor = new FailingPersistor();
@@ -116,38 +120,39 @@ Bdd(feature)
     persistor.record = [];
 
     // When:
-    const { rejection, observedWhenRejected } = await logOutAndCatch(store, observed);
+    const { rejection, observedWhenRejected } = await resetAndCatch(store, observed);
 
     // Then:
-    expect(store.state.count).toBe(0);
-    expect(observedWhenRejected.map(o => o.error.message)).toEqual(['delete failed', 'disk full']);
+    expect(store.state.count).toBe(1);
+    expect(observedWhenRejected.map(o => o.error.message)).toEqual(['delete failed']);
+    expect(persistor.failPersist).toBe(1);
     expect(rejection?.error.message).toBe('delete failed');
   });
 
 Bdd(feature)
-  .scenario('logOut rejects with the save error as processed by the persistor wrapError.')
+  .scenario('reset rejects with the save error as processed by the persistor wrapError.')
   .given('A store with a persistor that fails to save the initial-state.')
   .and('The persistor wrapError wraps the save error in another error.')
-  .when('We call logOut.')
-  .then('logOut rejects with the wrapped error.')
+  .when('We call reset.')
+  .then('reset rejects with the wrapped error.')
   .run(async (_) => {
     const persistor = new FailingPersistor();
     persistor.wrap = (error: any) => new Error('wrapped: ' + error.message);
     const { store, observed } = await createStore(persistor, 'returns null');
     persistor.failPersist = 1;
 
-    const { rejection } = await logOutAndCatch(store, observed);
+    const { rejection } = await resetAndCatch(store, observed);
 
     expect(rejection?.error.message).toBe('wrapped: disk full');
   });
 
 Bdd(feature)
-  .scenario('logOut does not reject when the persistor wrapError swallows the save error.')
+  .scenario('reset rejects with the original error when wrapError returns null for the initial save.')
   .given('A store with a persistor that fails to save the initial-state.')
   .and('The persistor wrapError returns null.')
-  .when('We call logOut.')
-  .then('logOut resolves, and the store state is the initial-state.')
-  .and('The errorObserver gets no error.')
+  .when('We call reset.')
+  .then('reset rejects and the store state is the initial-state.')
+  .and('The errorObserver receives the original error.')
   .run(async (_) => {
     const persistor = new FailingPersistor();
     persistor.wrap = () => null;
@@ -155,18 +160,18 @@ Bdd(feature)
     store.dispatch(new Increment());
     persistor.failPersist = 1;
 
-    const { rejection } = await logOutAndCatch(store, observed);
+    const { rejection } = await resetAndCatch(store, observed);
 
-    expect(rejection).toBeNull();
+    expect(rejection?.error.message).toBe('disk full');
     expect(store.state.count).toBe(0);
-    expect(observed).toEqual([]);
+    expect(observed.map(o => o.error.message)).toEqual(['disk full']);
   });
 
 Bdd(feature)
-  .scenario('logOut does not reject when deleteState reports an error with addError instead of throwing.')
+  .scenario('reset does not reject when deleteState reports an error with addError instead of throwing.')
   .given('A store with a persistor whose deleteState adds an error with addError, and does not throw.')
-  .when('We call logOut.')
-  .then('logOut resolves, and the store state is the initial-state.')
+  .when('We call reset.')
+  .then('reset resolves, and the store state is the initial-state.')
   .and('The errorObserver got the added error.')
   .run(async (_) => {
     const persistor = new FailingPersistor();
@@ -174,7 +179,7 @@ Bdd(feature)
     store.dispatch(new Increment());
     persistor.addErrorOnDelete = true;
 
-    const { rejection } = await logOutAndCatch(store, observed);
+    const { rejection } = await resetAndCatch(store, observed);
 
     expect(rejection).toBeNull();
     expect(store.state.count).toBe(0);
@@ -218,12 +223,12 @@ async function createStore(persistor: FailingPersistor, observer: Observer)
 }
 
 /**
- * Calls logOut, and returns how it rejected (or `null` if it resolved), the errors the
+ * Calls reset, and returns how it rejected (or `null` if it resolved), the errors the
  * errorObserver got until then, and the unhandled promise rejections thrown until 30 ms
  * after it finished. Jest itself fails the test when there is an unhandled rejection, so this
  * spies on `Promise.reject`, which the store uses to throw them, and marks them as handled.
  */
-async function logOutAndCatch(store: Store<State>, observed: any[]) {
+async function resetAndCatch(store: Store<State>, observed: any[]) {
   const unhandled: any[] = [];
   const originalReject = Promise.reject;
   const spy = jest.spyOn(Promise, 'reject').mockImplementation((reason?: any) => {
@@ -236,7 +241,7 @@ async function logOutAndCatch(store: Store<State>, observed: any[]) {
   let rejection: { error: any } | null = null;
   let observedWhenRejected: any[] = [];
   try {
-    await store.logOut({ initialState: new State(0), throttle: 0, actionsThrottle: 0 })
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() })
       .catch((error) => {
         rejection = { error };
         observedWhenRejected = [...observed];
@@ -258,10 +263,6 @@ class FailingPersistor extends Persistor<State> {
 
   async readState(): Promise<State | null> {
     return this.savedState;
-  }
-
-  async saveInitialState(state: State) {
-    this.savedState = state;
   }
 
   async deleteState() {

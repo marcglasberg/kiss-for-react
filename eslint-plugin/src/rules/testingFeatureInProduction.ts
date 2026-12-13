@@ -26,9 +26,9 @@ const TEST_WAIT_METHODS = new Set(['waitActionType', 'waitAllActionTypes', 'wait
  * The features are `store.mocks`, `store.record`, the wait methods `waitActionType`,
  * `waitAllActionTypes`, `waitAnyActionTypeFinishes` and `waitActionCondition`, and
  * `waitAllActions` with no actions (it waits until no actions are running, which may deadlock).
- * The Kiss docs say `waitAllActions` is only for tests too, but also that waiting for the actions
- * you just dispatched is safe in production, so `waitAllActions` with actions is not reported. The wait methods are also checked in the store returned by
- * `useStore()`, and in actions (`this.waitActionType(...)`).
+ * Waiting for specific actions you just dispatched is safe in production.
+ * The rule also checks the wait methods on the store returned by `useStore()` and in actions
+ * (`this.waitActionType(...)`).
  *
  * The internet simulation is also reported: setting `store.forceInternetOnOffSimulation`, and an
  * override of `internetOnOffSimulation` in an action that returns `true` or `false`. Overrides

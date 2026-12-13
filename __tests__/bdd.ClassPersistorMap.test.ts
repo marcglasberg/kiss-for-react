@@ -159,16 +159,19 @@ class MemoryStorage {
 }
 
 class MapState {
+  static readonly typeName = 'MapState';
   constructor(readonly map: Map<any, any>) {
   }
 }
 
 class Item {
+  static readonly typeName = 'Item';
   constructor(readonly name: string) {
   }
 }
 
 class ContainerState {
+  static readonly typeName = 'ContainerState';
   constructor(readonly list: Map<string, number>[], readonly set: Set<Map<string, number>>) {
   }
 }

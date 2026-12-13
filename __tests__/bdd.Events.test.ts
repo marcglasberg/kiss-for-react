@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import React, { useEffect, useState } from 'react';
@@ -433,11 +434,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('After logOut, the spent events of the initial state do not fire.')
+  .scenario('After reset, the spent events of the initial state do not fire.')
   .given('A component that handled an event with useEvent.')
   .when('The store logs out, going back to the initial state, whose events are Evt.spent().')
   .then('The callback is not called again.')
-  .and('A new event after the logOut fires normally.')
+  .and('A new event after the reset fires normally.')
   .run(async (_) => {
     const store = createStore();
     const log: string[] = [];
@@ -452,7 +453,7 @@ Bdd(feature)
     expect(log).toEqual(['Hi']);
 
     await act(async () => {
-      await store.logOut({initialState: State.initialState, throttle: 10, actionsThrottle: 10});
+      await store.reset({ initialState: State.initialState, resetAction: new NoOpResetAction() });
     });
     expect(store.state).toBe(State.initialState);
     expect(log).toEqual(['Hi']);
@@ -622,7 +623,7 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('After logOut, an EvtState in the initial state fires unless it was created with EvtState.spent().')
+  .scenario('After reset, an EvtState in the initial state fires unless it was created with EvtState.spent().')
   .given('A store whose initial state has an EvtState, created with EvtState.spent() or with new EvtState().')
   .and('A mounted component that uses useEvent for it, which handled a new EvtState put by an action.')
   .when('The store logs out, going back to the initial state.')
@@ -646,7 +647,7 @@ Bdd(feature)
     expect(log).toEqual(['go']);
 
     await act(async () => {
-      await store.logOut({initialState, throttle: 10, actionsThrottle: 10});
+      await store.reset({ initialState, resetAction: new NoOpResetAction() });
     });
     expect(log).toEqual(ctx.example.val('Log'));
   });

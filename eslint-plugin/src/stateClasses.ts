@@ -12,12 +12,18 @@ const SYMBOL_PROPERTY = 4;
 const SYMBOL_CLASS = 32;
 const SYMBOL_ALIAS = 2097152;
 
-/** True only for the decorator exported by Kiss, including import aliases. */
+/** Both @stateClass and @stateClass('Name'), including aliases of the Kiss export. */
+export function stateClassDecorators(node: ClassNode, context: Context, typeInfo: TypeInfo | null) {
+  return node.decorators.filter(({expression}) => {
+    const fn = expression.type === AST_NODE_TYPES.CallExpression ? expression.callee : expression;
+    if (kissImportName(fn, context) === 'stateClass') return true;
+    return !!typeInfo && isStateClassFunction(typeInfo.services.esTreeNodeToTSNodeMap.get(fn),
+      typeInfo.checker, kissSourceDirs(typeInfo.services.program));
+  });
+}
+
 export function hasStateClassDecorator(node: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
-  if (node.decorators.some((decorator) => kissImportName(decorator.expression, context) === 'stateClass')) return true;
-  if (!typeInfo) return false;
-  return hasStateClassTs(typeInfo.services.esTreeNodeToTSNodeMap.get(node) as ts.ClassLikeDeclaration,
-    typeInfo.checker, kissSourceDirs(typeInfo.services.program));
+  return stateClassDecorators(node, context, typeInfo).length > 0;
 }
 
 const kissDirsCache = new WeakMap<ts.Program, string[]>();
@@ -36,12 +42,17 @@ function hasStateClassTs(node: ts.ClassLikeDeclaration, checker: ts.TypeChecker,
   return !!node.modifiers?.some((modifier) => {
     if (!('expression' in modifier)) return false;
     const expression = (modifier as ts.Decorator).expression;
-    let symbol = checker.getSymbolAtLocation(expression);
-    if (symbol && (symbol.flags & SYMBOL_ALIAS)) symbol = checker.getAliasedSymbol(symbol);
-    return symbol?.getName() === 'stateClass' && !!symbol.declarations?.some((declaration) => {
-      const file = declaration.getSourceFile().fileName.replace(/\\/g, '/');
-      return file.includes('/node_modules/kiss-for-react/') || kissDirs.some((dir) => file.startsWith(dir));
-    });
+    const fn = 'arguments' in expression ? (expression as ts.CallExpression).expression : expression;
+    return isStateClassFunction(fn, checker, kissDirs);
+  });
+}
+
+function isStateClassFunction(fn: ts.Node, checker: ts.TypeChecker, kissDirs: string[]): boolean {
+  let symbol = checker.getSymbolAtLocation(fn);
+  if (symbol && (symbol.flags & SYMBOL_ALIAS)) symbol = checker.getAliasedSymbol(symbol);
+  return symbol?.getName() === 'stateClass' && !!symbol.declarations?.some((declaration) => {
+    const file = declaration.getSourceFile().fileName.replace(/\\/g, '/');
+    return file.includes('/node_modules/kiss-for-react/') || kissDirs.some((dir) => file.startsWith(dir));
   });
 }
 

@@ -141,6 +141,7 @@ Bdd(feature)
 // --- Helpers.
 
 class State {
+  static readonly typeName = 'State';
   constructor(
     readonly textEvt: Evt<string>,
     readonly spentEvt: Evt<string>,

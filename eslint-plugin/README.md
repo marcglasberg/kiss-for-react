@@ -285,6 +285,7 @@ directories.
 - [`prefer-class-state`](#prefer-class-state) warning
 - [`prefer-plain-object-state`](#prefer-plain-object-state) opt-in warning
 - [`missing-state-class`](#missing-state-class) opt-in warning
+- [`missing-type-name`](#missing-type-name) opt-in warning
 - [`state-class-must-be-immutable`](#state-class-must-be-immutable) warning
 - [`state-methods-must-be-sync`](#state-methods-must-be-sync) warning
 - [`prefer-readonly-collections`](#prefer-readonly-collections) warning
@@ -1647,9 +1648,9 @@ store.dispatchWhen(new BuyStock('IBM'), (state) => state.price >= 100, { timeout
 store.dispatchWhen(new BuyStock('IBM'), (state) => state.price >= 100, { timeoutMillis: 60_000 }); // OK
 ```
 
-While a wait is pending, its condition runs on every state change. A `waitCondition` can't be
-cancelled, and only a `logOut()` cancels a `dispatchWhen`. A wait without a timeout may never
-end. Use a timeout, or put the logic in an action.
+While a wait is pending, its condition runs on every state change. Both `store.reset()`
+and `store.shutdown()` abort `waitCondition` and cancel pending `dispatchWhen` calls.
+A wait without a timeout may never end. Use a timeout or put the logic in an action.
 
 It checks the methods of the store, of `useStore()`, and of actions (like `this.waitCondition`),
 and the function returned by `useDispatchWhen()`. Not reported in tests. With
@@ -1735,17 +1736,48 @@ followed. Neither rule changes code automatically or offers conversion suggestio
 These rules do not replace `missing-state-class`: that rule requires `@stateClass`
 on existing state classes and does not require the state to use classes.
 
+### missing-type-name
+
+Enable this rule if you use `ClassPersistor`. It checks that each detected state
+class has its own stable name. The rule is **off by default**.
+
+```js
+export default defineConfig(
+  kiss.configs.recommended,
+  { rules: { 'kiss-for-react/missing-type-name': 'warn' } },
+);
+```
+
+```ts
+class TodoItem {
+  static readonly typeName = 'TodoItem';
+
+  constructor(readonly text: string) {}
+}
+```
+
+If you use [decorators](#configuring-decorators), you can put `@stateClass('TodoItem')`
+above the class instead of declaring the static field. The rule warns if you give
+the class two different names. Plain `@stateClass` supplies no name.
+
+Keep the same saved name when you rename a class. Give each subclass its own name.
+If you use a static field on a base class, write `static readonly typeName: string = 'Base';`
+so TypeScript lets subclasses use a different string.
+
+With [type information](#type-information), the rule follows nested state classes
+across files. It works without `@stateClass`. It checks the state classes it can
+detect, even if you haven't added them to `classesToSerialize` yet. `ClassPersistor`
+checks the actual names, including duplicates, when you create it.
+
 ### missing-state-class
 
-An optional warning for each detected state class without its own `@stateClass` decorator
-from `kiss-for-react`. The rule is **off by default**. Automatic state class identification
-continues to work whether this rule is enabled or disabled.
+This rule warns when a state class has no Kiss decorator. It accepts both
+`@stateClass` and `@stateClass('User')`. The named form also satisfies
+[`missing-type-name`](#missing-type-name). A static field alone supplies a
+saved name but leaves the class without a decorator.
 
-The optional `@stateClass` decorator, exported by `kiss-for-react` starting in 2.0.7, declares
-the class's purpose in its own file. Readers, AI agents, and other lint tools can recognize
-state classes without finding their stores. The decorator also makes the Kiss state rules
-check a class before a store uses it. This rule exists to keep those explicit declarations
-complete as classes are added to the state:
+The rule is **off by default**. Kiss still detects state classes automatically.
+With either decorator, Kiss can check a class before a store uses it.
 
 ```ts
 import { createStore, stateClass } from 'kiss-for-react';
@@ -1791,17 +1823,11 @@ need class annotations.
 
 #### Configuring decorators
 
-The decorator does not change the class, freeze its instances, or add runtime metadata.
-Using the decorator requires a compiler that accepts decorator syntax. TypeScript 5 or
-later supports modern class decorators without `experimentalDecorators`; the decorator
-also supports legacy class decorators enabled by that option. If your application uses
-Babel, SWC, or another compiler, check that compiler's decorator support. Applications
-that do not use the decorator need no decorator configuration. The decorator does add a
-runtime import and compiler-generated decorator calls.
+Kiss needs no extra build step. Your compiler must support decorator syntax.
+If you use Babel or SWC, check which decorator format your project supports.
 
-When TypeScript 5 or later compiles the application, no decorator option is required for
-the modern format: omit `experimentalDecorators`, or set it to `false`. Keep your existing
-compiler options. For the legacy format, set this option in `tsconfig.json`:
+TypeScript 5 or later supports modern decorators by default. For legacy
+decorators, use this setting in `tsconfig.json`.
 
 ```json
 {
@@ -1811,11 +1837,8 @@ compiler options. For the legacy format, set this option in `tsconfig.json`:
 }
 ```
 
-Choose the format supported by your application's compiler. Do not enable the legacy
-option merely to use the modern format. ESLint's `projectService: true` enables type
-information for lint rules; it does not configure decorator compilation.
-
-No automatic fix is offered: adding decorator syntax can require compiler configuration.
+ESLint's `projectService: true` only enables type information for lint rules.
+The rule offers no automatic fix because decorators may need compiler configuration.
 
 ---
 
@@ -2021,7 +2044,7 @@ class State {
 ```
 
 Checked in a static `initialState` (a property, getter or method) of any class, and in the
-`initialState` given to `createStore`, `new Store` or `logOut`. Not reported in tests.
+`initialState` given to `createStore`, `new Store` or `store.reset`. Not reported in tests.
 
 Quick fix (suggestion): replace it with `Evt.spent()` (or `EvtState.spent()`), keeping the type
 arguments, if any: `new Evt<string>('x')` becomes `Evt.spent<string>()`.
@@ -2248,12 +2271,14 @@ await store.dispatchAndWait(action);     // OK
 
 The features are `store.mocks`, `store.record`, the wait methods `waitActionType`,
 `waitAllActionTypes`, `waitAnyActionTypeFinishes` and `waitActionCondition`, and
-`waitAllActions` with no actions. The Kiss docs say `waitAllActions` is only for tests too, but
-also that waiting for the actions you just dispatched is safe in production, so
-`waitAllActions` with actions is not reported. `mocks` replaces the actions
+`waitAllActions` with no actions. In production, pass the specific actions you just
+dispatched to `waitAllActions`. `mocks` replaces the actions
 you dispatch, and `record` records every state change. Waiting for actions that other code
 dispatches, or for all actions, can easily deadlock. The wait methods are also checked in the
 store returned by `useStore()`, and in actions, like `this.waitActionType(...)`.
+
+Kiss uses `@visibleForTesting` in JSDoc to mark APIs intended for tests. This rule checks
+the Kiss features listed here by name, so it works without reading JSDoc tags.
 
 It also reports simulating the internet connection, which makes the actions that use
 `checkInternet` ignore the real connection: setting `store.forceInternetOnOffSimulation`, and
@@ -2738,6 +2763,7 @@ source. The class-only rules have no corresponding function-action declaration t
 | `missing-key-params` | Definition/source |
 | `prefer-class-state` | Root state uses; independent of action declaration |
 | `prefer-plain-object-state` | Root state uses; independent of action declaration |
+| `missing-type-name` | State-class-only by design; independent of action declaration |
 | `missing-state-class` | State-class-only by design; independent of action declaration |
 | `missing-super-in-override` | Class-only by design: inheritance or specialized classes |
 | `new-values-in-use-object` | Shared |

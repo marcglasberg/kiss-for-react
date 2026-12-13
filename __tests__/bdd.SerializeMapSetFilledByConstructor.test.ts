@@ -97,6 +97,7 @@ Bdd(feature)
   });
 
 class Settings extends Map<string, string> {
+  static readonly typeName = 'Settings';
   constructor() {
     super([['theme', 'dark'], ['size', 'big']]);
   }
@@ -160,5 +161,6 @@ const TYPES: Record<string, {
 };
 
 class AppState {
+  static readonly typeName = 'AppState';
   readonly settings = new Settings();
 }

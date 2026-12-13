@@ -1,6 +1,7 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { Store } from '../src';
+import { Store, StoreException } from '../src';
 import { Deferred, nextTick } from './fixtures/deferred';
 
 reporter(new FeatureFileReporter());
@@ -33,7 +34,7 @@ Bdd(feature)
     expect(store.prop('resource')).not.toBe(resource);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     let whileCleanupIsPending: { disposalFinished: boolean; events: string[] };
     try {
       // Let the disposal advance as far as it can while the resource cleanup is blocked.
@@ -70,7 +71,7 @@ Bdd(feature)
     expect(events).toEqual([]);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     let whileCleanupIsPending: { disposalFinished: boolean; events: string[] };
     try {
       await nextTick();
@@ -109,7 +110,7 @@ Bdd(feature)
     expect(events).toEqual(['a cleanup started', 'b cleanup started']);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     const whileBothPending = { disposalFinished, events: [...events] };
 
@@ -134,21 +135,21 @@ Bdd(feature)
   .when('The first resource cleanup starts through <Operation>, and the store disposal runs before the cleanups finish.')
   .then('The store disposal waits for both cleanups.')
   .and('The dependency closes only after the second cleanup finishes, and then the store disposal completes.')
-  .example(val('Operation', 'store.disposeProp, before store.dispose'))
-  .example(val('Operation', 'store.dispose'))
+  .example(val('Operation', 'store.disposeProp, before store.shutdown'))
+  .example(val('Operation', 'store.shutdown'))
   .run(async (ctx) => {
     const events: string[] = [];
     const store = storeWithDependency(events);
     const releaseFirst = addResource(store, 'first', events, () => store.disposeProp('second'));
     const releaseSecond = addResource(store, 'second', events);
 
-    if (ctx.example.val('Operation') === 'store.disposeProp, before store.dispose') {
+    if (ctx.example.val('Operation') === 'store.disposeProp, before store.shutdown') {
       store.disposeProp('first');
       expect(events).toEqual(['first cleanup started', 'second cleanup started']);
     }
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     const whileBothPending = { disposalFinished, events: [...events] };
 
@@ -171,29 +172,30 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Disposing the store waits for the resource cleanup that logOut started.')
+  .scenario('Disposing the store waits for the resource cleanup that reset started.')
   .given('A store has an injected dependency and a resource with asynchronous cleanup.')
-  .and('A logOut that disposes the props started the resource cleanup, which has not finished.')
+  .and('A reset that disposes the props started the resource cleanup, which has not finished.')
   .when('The store is disposed before the resource cleanup finishes.')
   .then('The store disposal stays pending, and the dependency stays open.')
+  .and('The reset rejects because the store was disposed.')
   .and('After the resource cleanup finishes, the dependency closes and the store disposal completes.')
   .run(async () => {
     const events: string[] = [];
     const store = storeWithDependency(events);
     const releaseCleanup = addResource(store, 'resource', events);
 
-    const logOut = store.logOut({ initialState: 0, throttle: 0, actionsThrottle: 0, disposeProps: true });
+    const reset = store.reset({ initialState: 0, resetAction: new NoOpResetAction() });
     expect(events).toEqual(['resource cleanup started']);
     expect(store.props.size).toBe(0);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     const whileCleanupIsPending = { disposalFinished, events: [...events] };
 
     releaseCleanup.resolve();
     await disposal;
-    await logOut;
+    await expect(reset).rejects.toThrow(StoreException);
 
     expect({ whileCleanupIsPending, events }).toEqual({
       whileCleanupIsPending: { disposalFinished: false, events: ['resource cleanup started'] },
@@ -232,7 +234,7 @@ Bdd(feature)
     expect(events).toEqual(['resource cleanup started']);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     const whileCleanupIsPending = { disposalFinished, observed: observed.length, events: [...events] };
 
@@ -261,7 +263,7 @@ Bdd(feature)
     const releaseEarly = addResource(store, 'early', events);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     expect(events).toEqual(['early cleanup started']);
 
@@ -306,7 +308,7 @@ Bdd(feature)
     expect(pendingDisposals(store)).toBe(0);
 
     let disposalFinished = false;
-    const disposal = store.dispose().then(() => { disposalFinished = true; });
+    const disposal = store.shutdown().then(() => { disposalFinished = true; });
     await nextTick();
     expect(disposalFinished).toBe(true);
     await disposal;

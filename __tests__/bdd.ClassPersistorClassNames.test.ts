@@ -1,6 +1,6 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { ClassPersistor, StoreException } from '../src';
+import { ClassPersistor, Pages, stateClass, StoreException } from '../src';
 import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
@@ -30,7 +30,6 @@ Bdd(feature)
   .scenario('Two classes with the same minified name are read back as the right classes, when both have a typeName.')
   .given('Two different state classes, both named "e", as a minifier would name them.')
   .and('Each one has its own typeName.')
-  .and('Class names are being minified.')
   .when('The state is saved by the ClassPersistor, and then read back.')
   .then('Each object is read back as an instance of its own class.')
   .run(async (_) => {
@@ -40,7 +39,7 @@ Bdd(feature)
     expect(B.name).toBe('e');
 
     const storage = new MemoryStorage();
-    const persistor = storage.persistor<any>([A, B], true);
+    const persistor = storage.persistor<any>([A, B]);
 
     await persistor.saveInitialState([new A(), new B()]);
     const read = await persistor.readState();
@@ -50,63 +49,47 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('The ClassPersistor throws when class names are minified and a class has no typeName.')
-  .given('Class names are being minified.')
-  .and('A state class with no typeName.')
-  .when('The ClassPersistor is created.')
-  .then('It throws a StoreException that names the problem.')
-  .run(async (_) => {
-    const storage = new MemoryStorage();
-    expect(() => storage.persistor<any>([NoTypeName], true)).toThrow(StoreException);
-    expect(() => storage.persistor<any>([NoTypeName], true)).toThrow(/minif/i);
-  });
-
-Bdd(feature)
-  .scenario('The ClassPersistor throws when a class name looks minified.')
-  .given('A state class with no typeName, named <Name>, as a minifier would name it.')
-  .when('The ClassPersistor is created.')
-  .then('It throws a StoreException that names the problem.')
-  .example(val('Name', 'e'))
-  .example(val('Name', 'ab'))
-  .example(val('Name', '_e'))
-  .example(val('Name', '$e'))
-  .run(async (ctx) => {
-    const storage = new MemoryStorage();
-    const c = makeClassNamed(ctx.example.val('Name'));
-    expect(() => storage.persistor<any>([c])).toThrow(StoreException);
-    expect(() => storage.persistor<any>([c])).toThrow(/minif/i);
-  });
-
-Bdd(feature)
-  .scenario('A class whose name starts with a lowercase letter is accepted, when class names are not minified.')
-  .given('A state class with no typeName, named <Name>.')
-  .and('Class names are not being minified.')
-  .when('The ClassPersistor is created.')
-  .and('The state is saved by the ClassPersistor, and then read back.')
-  .then('Creating the ClassPersistor does not throw.')
-  .and('The state read back is an instance of the same class, with the same fields.')
+  .scenario('ClassPersistor rejects a missing typeName in every build.')
+  .given('A class named <Name> with no typeName.')
+  .when('The app creates a ClassPersistor.')
+  .then('A StoreException identifies the class and explains how to add typeName.')
+  .example(val('Name', 'TodoItem'))
   .example(val('Name', 'myState'))
-  .example(val('Name', 'todoItem'))
-  .example(val('Name', 'abc'))
-  .run(async (ctx) => {
-    const c = makeClassNamed(ctx.example.val('Name'));
-    expect(c.name).toBe(ctx.example.val('Name'));
+  .example(val('Name', 'e'))
+  .run(async ctx => {
+    const name = ctx.example.val('Name');
     const storage = new MemoryStorage();
+    const create = () => storage.persistor([makeClassNamed(name)]);
+    expect(create).toThrow(StoreException);
+    expect(create).toThrow(name);
+    expect(create).toThrow('static readonly typeName');
+  });
 
-    const persistor = storage.persistor<any>([c]);
-    const state = new c();
-    state.value = 7;
-    await persistor.saveInitialState(state);
-    const read = await persistor.readState();
+Bdd(feature)
+  .scenario('A reserved typeName cannot be used for a custom class.')
+  .given('A class whose typeName starts with @.')
+  .when('The app creates a ClassPersistor.')
+  .then('The persistor reports the invalid name before saving anything.')
+  .run(async () => {
+    class BadName { static readonly typeName = '@Date'; }
+    expect(() => new MemoryStorage().persistor([BadName])).toThrow(StoreException);
+  });
 
-    expect(read).toBeInstanceOf(c);
-    expect(read.value).toBe(7);
+Bdd(feature)
+  .scenario('Kiss can persist paged data without the app naming the Pages class.')
+  .given('A state containing Pages.')
+  .when('The app saves and restores the state.')
+  .then('The saved data keeps the Pages type.')
+  .run(async () => {
+    const storage = new MemoryStorage();
+    const persistor = storage.persistor<Pages<string>>([Pages]);
+    await persistor.saveInitialState(new Pages<string>());
+    expect(await persistor.readState()).toBeInstanceOf(Pages);
   });
 
 Bdd(feature)
   .scenario('A built-in class may be listed, also when class names are minified.')
-  .given('Class names are being minified.')
-  .and('The listed classes are a state class with a typeName, and the built-in <Builtin>.')
+  .given('The listed classes are a state class with a typeName, and the built-in <Builtin>.')
   .when('The ClassPersistor is created.')
   .and('A state with a <Builtin> is saved by the ClassPersistor, and then read back.')
   .then('Creating the ClassPersistor does not throw.')
@@ -118,7 +101,7 @@ Bdd(feature)
     const value = builtin === 'Date' ? new Date(1234567) : new Map([['a', 1]]);
     const storage = new MemoryStorage();
 
-    const persistor = storage.persistor<any>([Renamed, builtin === 'Date' ? Date : Map], true);
+    const persistor = storage.persistor<any>([Renamed, builtin === 'Date' ? Date : Map]);
     await persistor.saveInitialState(new Renamed(value as any));
     const read = await persistor.readState();
 
@@ -130,28 +113,22 @@ Bdd(feature)
   .scenario('A subclass does not inherit the typeName of its parent class.')
   .given('A state class with a typeName.')
   .and('A subclass of it with no typeName of its own.')
-  .and('Class names are being minified.')
   .when('The ClassPersistor is created with both classes.')
   .then('It throws a StoreException, because the subclass has no typeName.')
   .run(async (_) => {
     const storage = new MemoryStorage();
-    expect(() => storage.persistor<any>([Renamed, RenamedChild], true)).toThrow(StoreException);
+    expect(() => storage.persistor<any>([Renamed, RenamedChild])).toThrow(StoreException);
   });
 
 Bdd(feature)
   .scenario('A subclass without a typeName is saved under its own class name.')
   .given('A state class with a typeName.')
   .and('A subclass of it with no typeName of its own.')
-  .when('A subclass object is saved by the ClassPersistor, and then read back.')
-  .then('It is read back as an instance of the subclass, not of the parent class.')
-  .run(async (_) => {
-    const storage = new MemoryStorage();
-    const persistor = storage.persistor<any>([Renamed, RenamedChild]);
-
-    await persistor.saveInitialState(new RenamedChild(3));
-    const read = await persistor.readState();
-
-    expect(read).toBeInstanceOf(RenamedChild);
+  .when('The app uses Serializer directly.')
+  .then('The serializer restores the subclass using its JavaScript name.')
+  .run(async () => {
+    const json = Serializer.serialize(new RenamedChild(3));
+    expect(Serializer.deserialize(json, [Renamed, RenamedChild])).toBeInstanceOf(RenamedChild);
   });
 
 Bdd(feature)
@@ -172,7 +149,7 @@ Bdd(feature)
   .then('It does not throw.')
   .run(async (_) => {
     const storage = new MemoryStorage();
-    expect(() => storage.persistor<any>([NoTypeName, NoTypeName])).not.toThrow();
+    expect(() => storage.persistor<any>([Renamed, Renamed])).not.toThrow();
   });
 
 Bdd(feature)
@@ -186,33 +163,108 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Class names are not minified when the tests run.')
-  .given('The library is not minified.')
-  .when('The ClassPersistor checks if class names are minified.')
-  .then('It finds they are not.')
-  .run(async (_) => {
+  .scenario('A nested class missing from the list cannot be saved under an unstable name.')
+  .given('A state containing an unlisted class without a typeName.')
+  .when('The app saves the state.')
+  .then('The save fails before overwriting existing data.')
+  .run(async () => {
+    class Item {}
     const storage = new MemoryStorage();
-    expect(() => storage.persistor<any>([NoTypeName])).not.toThrow();
+    storage.serialized = 'previous';
+    const persistor = storage.persistor<{ items: Item[] }>([]);
+    const state = { items: [new Item()] };
+    await expect(persistor.saveInitialState(state)).rejects.toThrow(StoreException);
+    await expect(persistor.persistDifference(null, state)).rejects.toThrow('Item');
+    expect(storage.serialized).toBe('previous');
   });
 
-/**
- * A ClassPersistor that can pretend class names are being minified.
- */
-class TestClassPersistor<St> extends ClassPersistor<St> {
-  static pretendMinified = false;
+Bdd(feature)
+  .scenario('A class can switch between a static name and a named decorator without losing saved data.')
+  .given('A nested item saved with a static name and a replacement class with the same decorator name.')
+  .when('The new class reads the saved item and saves it again.')
+  .then('Both versions restore the right class and the same value.')
+  .run(async () => {
+    @stateClass
+    class Original {
+      static readonly typeName = 'Item';
+      constructor(readonly value: number) {}
+    }
+    @stateClass('Item')
+    class Updated {
+      constructor(readonly value: number) {}
+      double() { return 2 * this.value; }
+    }
+    const storage = new MemoryStorage();
+    const oldVersion = storage.persistor<Original[]>([Original]);
+    await oldVersion.saveInitialState([new Original(7)]);
+    const newVersion = storage.persistor<Updated[]>([Updated]);
+    const items = (await newVersion.readState())!;
+    expect(items[0]).toBeInstanceOf(Updated);
+    expect(items[0].double()).toBe(14);
+    await newVersion.saveInitialState(items);
+    Serializer.clearRegisteredClasses(); // Simulate restarting with the original app version.
+    const restored = (await oldVersion.readState())!;
+    expect(restored[0]).toBeInstanceOf(Original);
+    expect(restored[0].value).toBe(7);
+  });
 
-  protected classNamesAreMinified(): boolean {
-    return TestClassPersistor.pretendMinified;
-  }
-}
+Bdd(feature)
+  .scenario('The saved names must be unique across decorators and static fields.')
+  .given('Two classes that specify the same saved name in different ways.')
+  .when('The app creates a ClassPersistor with both classes.')
+  .then('A StoreException identifies the duplicate name.')
+  .run(async () => {
+    @stateClass('StableKey') class Another {}
+    const create = () => new MemoryStorage().persistor([Renamed, Another]);
+    expect(create).toThrow(StoreException);
+    expect(create).toThrow(/StableKey/);
+  });
+
+Bdd(feature)
+  .scenario('A named decorator supplies a name without registering the class.')
+  .given('A class with a saved name different from its JavaScript name.')
+  .when('Serializer reads its data without and then with the class.')
+  .then('The saved name is stable and the class must still be supplied or registered.')
+  .run(async () => {
+    Serializer.clearRegisteredClasses();
+    @stateClass('TodoItem')
+    class Task { readonly done = false; }
+    const text = Serializer.serialize(new Task());
+    expect(text).toContain('"TodoItem"');
+    expect(() => Serializer.deserialize(text)).toThrow(/TodoItem/);
+    expect(Serializer.deserialize(text, [Task])).toBeInstanceOf(Task);
+    try {
+      Serializer.registerClasses([Task]);
+      expect(Serializer.deserialize(text)).toBeInstanceOf(Task);
+    } finally {
+      Serializer.clearRegisteredClasses();
+    }
+  });
+
+Bdd(feature)
+  .scenario('Each subclass needs its own saved name even if the parent has a named decorator.')
+  .given('A parent with a named decorator, a bare subclass and a named subclass.')
+  .when('ClassPersistor checks the classes.')
+  .then('The bare subclass has no saved name and the named subclass can be restored.')
+  .run(async () => {
+    @stateClass('Parent') class Base {}
+    @stateClass class Unnamed extends Base {}
+    @stateClass('Child') class Named extends Base {}
+    const storage = new MemoryStorage();
+    expect(() => storage.persistor([Base, Unnamed])).toThrow(/Unnamed/);
+    const persistor = storage.persistor<Base[]>([Base, Named]);
+    await persistor.saveInitialState([new Base(), new Named()]);
+    const items = (await persistor.readState())!;
+    expect(items[0].constructor).toBe(Base);
+    expect(items[1].constructor).toBe(Named);
+  });
 
 class MemoryStorage {
   serialized: string | null = null;
 
-  persistor<St>(classes: any[], minified = false): ClassPersistor<St> {
+  persistor<St>(classes: any[]): ClassPersistor<St> {
     Serializer.clearRegisteredClasses();
-    TestClassPersistor.pretendMinified = minified;
-    return new TestClassPersistor<St>(
+    return new ClassPersistor<St>(
       async () => this.serialized,
       async (s) => { this.serialized = s; },
       async () => { this.serialized = null; },
@@ -250,9 +302,6 @@ class RenamedChild extends Renamed {
 
 class AlsoStableKey {
   static readonly typeName = 'StableKey';
-}
-
-class NoTypeName {
 }
 
 class EmptyTypeName {

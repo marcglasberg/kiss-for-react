@@ -44,7 +44,7 @@ Feature: dispatchWhen met by the same state change
     Then The buy and the log are dispatched, but not the action of the condition that throws.
     And The error is logged.
 
-  Scenario: A logOut dispatched by a dispatchWhen action cancels the next ones met by the same state change.
+  Scenario: A reset dispatched by a dispatchWhen action cancels the next ones met by the same state change.
     Given A dispatchWhen that logs out when the cash is at least 100.
     And A dispatchWhen that logs a text when the cash is at least 100.
     When The cash is set to 100.

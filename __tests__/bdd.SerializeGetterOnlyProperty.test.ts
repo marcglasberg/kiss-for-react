@@ -97,6 +97,7 @@ Bdd(feature)
   });
 
 class Cart {
+  static readonly typeName = 'Cart';
   items: number[] = [];
 
   get total() {

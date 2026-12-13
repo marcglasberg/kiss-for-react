@@ -21,6 +21,7 @@ export type ActionTools<St> = {
   before: KissAction<St>['before'];
   noInternetException: KissAction<St>['noInternetException'];
   hasInternet: KissAction<St>['hasInternet'];
+  /** @visibleForTesting */
   readonly internetOnOffSimulation: KissAction<St>['internetOnOffSimulation'];
   after: KissAction<St>['after'];
   wrapError: KissAction<St>['wrapError'];
@@ -94,10 +95,14 @@ export type ActionTools<St> = {
   shouldRetry: KissAction<St>['shouldRetry'];
   unlimitedRetryCheckInternet: KissAction<St>['unlimitedRetryCheckInternet'];
   waitCondition: KissAction<St>['waitCondition'];
+  /** @visibleForTesting */
   waitActionCondition: KissAction<St>['waitActionCondition'];
   waitAllActions: KissAction<St>['waitAllActions'];
+  /** @visibleForTesting */
   waitActionType: KissAction<St>['waitActionType'];
+  /** @visibleForTesting */
   waitAllActionTypes: KissAction<St>['waitAllActionTypes'];
+  /** @visibleForTesting */
   waitAnyActionTypeFinishes: KissAction<St>['waitAnyActionTypeFinishes'];
   toString: KissAction<St>['toString'];
 };
@@ -116,6 +121,7 @@ type ActionOverrides<St> = {
   abortReduce?: KissAction<St>['abortReduce'];
   hasInternet?: KissAction<St>['hasInternet'];
   noInternetException?: KissAction<St>['noInternetException'];
+  /** @visibleForTesting */
   internetOnOffSimulation?: KissAction<St>['internetOnOffSimulation'];
   scopeKey?: KissAction<St>['scopeKey'];
   nonReentrantKeyParams?: KissAction<St>['nonReentrantKeyParams'];

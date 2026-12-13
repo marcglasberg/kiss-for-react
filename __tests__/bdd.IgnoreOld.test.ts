@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import {
@@ -223,7 +224,7 @@ Bdd(feature)
     const statusA = await promiseA;
     expect(statusA.isDispatchAborted).toBe(true);
     expect(store.state.text).toBe('Initial');
-    store.setShutDown(true);
+    await store.shutdown();
     void promiseB;
   });
 
@@ -449,7 +450,7 @@ Bdd(feature)
     gateC.open();
     await promiseC;
 
-    store.clearInternalActionProps();
+    await store.shutdown();
     expect(actionA.isAborted).toBe(true);
     expect(actionB.isAborted).toBe(false);
   });
@@ -1035,7 +1036,7 @@ Bdd(feature)
       await promiseA;
       expect(store.state.text).toBe(isAborted ? 'B' : 'A');
     } finally {
-      store.setShutDown(true);
+      await store.shutdown();
     }
   });
 
@@ -1359,19 +1360,19 @@ Bdd(feature)
 // Clearing, memory and toString.
 
 Bdd(feature)
-  .scenario('After clearing the internal action props, newer actions do not make older ones old.')
+  .scenario('A new action does not supersede an action started before reset.')
   .given('An action with ignoreOld, dispatched with "A", which is still running.')
-  .when('The store clears the internal action props.')
+  .when('The store resets.')
   .and('The action is dispatched with "B", and then with "C".')
   .then('"C" makes "B" old, but not "A".')
-  .and('The state has "A" at the end, since "A" finished last, and was not old.')
+  .and('The state keeps "C" because the store ignores the result of "A".')
   .run(async (_) => {
     const store = newStore();
     const gateA = new Gate(), gateB = new Gate();
 
     const actionA = new LoadText('A', gateA);
     const promiseA = store.dispatchAndWait(actionA);
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     const actionB = new LoadText('B', gateB);
     const promiseB = store.dispatchAndWait(actionB);
@@ -1387,9 +1388,9 @@ Bdd(feature)
     gateB.open();
     await promiseB;
     gateA.open();
-    await promiseA;
+    expect((await promiseA).isDispatchAborted).toBe(true);
 
-    expect(store.state.text).toBe('A');
+    expect(store.state.text).toBe('C');
   });
 
 Bdd(feature)

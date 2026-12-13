@@ -98,7 +98,7 @@ Bdd(feature)
       expect(store.state.counter).toBe(43);
       expect(JSON.parse(storage.serialized!).counter).toBe(43);
     } finally {
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -336,6 +336,7 @@ Bdd(feature)
   });
 
 class FrozenCounterState {
+  static readonly typeName = 'FrozenCounterState';
   constructor(readonly counter: number = 0) {
     Object.freeze(this);
   }
@@ -346,16 +347,19 @@ class FrozenCounterState {
 }
 
 class ReadonlyCounterState {
+  static readonly typeName = 'ReadonlyCounterState';
   constructor(readonly counter: number = 0) {}
 }
 
 class FrozenItem {
+  static readonly typeName = 'FrozenItem';
   constructor(readonly id: number = 0) {
     Object.freeze(this);
   }
 }
 
 class FrozenCatalog {
+  static readonly typeName = 'FrozenCatalog';
   constructor(
     readonly config: { theme: string } = Object.freeze({ theme: 'light' }),
     readonly items: FrozenItem[] = [],
@@ -367,6 +371,7 @@ class FrozenCatalog {
 }
 
 class SealedNoteState {
+  static readonly typeName = 'SealedNoteState';
   declare note?: string;
 
   constructor(public counter: number = 0, note?: string) {
@@ -378,6 +383,7 @@ class SealedNoteState {
 }
 
 class ClosedNoteState {
+  static readonly typeName = 'ClosedNoteState';
   declare note?: string;
 
   constructor(public counter: number = 0, note?: string) {
@@ -389,6 +395,7 @@ class ClosedNoteState {
 }
 
 class FrozenSpreadState {
+  static readonly typeName = 'FrozenSpreadState';
   constructor(readonly counter: number = 0, readonly label: string = 'none') {
     Object.freeze(this);
   }
@@ -404,6 +411,7 @@ class FrozenSpreadState {
 }
 
 class NullableAccount {
+  static readonly typeName = 'NullableAccount';
   constructor(readonly user: FrozenUser | null = null) {
     Object.freeze(this);
   }
@@ -414,6 +422,7 @@ class Entity {
 }
 
 class FrozenNamedEntity extends Entity {
+  static readonly typeName = 'FrozenNamedEntity';
   constructor(id: number = 0, readonly name: string = 'none') {
     super(id);
     Object.freeze(this);
@@ -421,6 +430,7 @@ class FrozenNamedEntity extends Entity {
 }
 
 class FrozenRegistry extends Map<string, number> {
+  static readonly typeName = 'FrozenRegistry';
   constructor(readonly label: string = 'default') {
     super();
     Object.freeze(this);
@@ -428,6 +438,7 @@ class FrozenRegistry extends Map<string, number> {
 }
 
 class FrozenPrivateState {
+  static readonly typeName = 'FrozenPrivateState';
   readonly #origin = 'constructor';
 
   constructor(readonly counter: number = 0) {
@@ -440,6 +451,7 @@ class FrozenPrivateState {
 }
 
 class FrozenValueState {
+  static readonly typeName = 'FrozenValueState';
   readonly value: any;
 
   // Not a default parameter value, which would replace an explicit `undefined` with the default.
@@ -450,18 +462,21 @@ class FrozenValueState {
 }
 
 class FrozenUser {
+  static readonly typeName = 'FrozenUser';
   constructor(readonly name: string = 'nobody') {
     Object.freeze(this);
   }
 }
 
 class FrozenAccount {
+  static readonly typeName = 'FrozenAccount';
   constructor(readonly user: FrozenUser = new FrozenUser(), readonly balance: number = 0) {
     Object.freeze(this);
   }
 }
 
 class Settings {
+  static readonly typeName = 'Settings';
   declare readonly theme: string;
   volume: number;
 
@@ -472,6 +487,7 @@ class Settings {
 }
 
 class FrozenNoteState {
+  static readonly typeName = 'FrozenNoteState';
   declare readonly note?: string;
 
   constructor(readonly counter: number = 0, note?: string) {
@@ -514,7 +530,7 @@ class MemoryStorage {
       await store.ready();
       expect(this.serialized).not.toBeNull();
     } finally {
-      await store.dispose();
+      await store.shutdown();
     }
   }
 
@@ -537,7 +553,7 @@ class MemoryStorage {
       await store.ready();
       return { state: store.state, errors };
     } finally {
-      await store.dispose();
+      await store.shutdown();
     }
   }
 }
@@ -568,7 +584,7 @@ async function checkRestart(StateClass: new (counter?: number) => ReadonlyCounte
     expect(saved).not.toBeNull();
     expect(JSON.parse(saved!).counter).toBe(42);
   } finally {
-    await original.dispose();
+    await original.shutdown();
   }
 
   const restarted = new Store({
@@ -584,6 +600,6 @@ async function checkRestart(StateClass: new (counter?: number) => ReadonlyCounte
     expect(Object.isFrozen(restarted.state)).toBe(Object.isFrozen(new StateClass(0)));
     expect({ counter: restarted.state.counter, errors }).toEqual({ counter: 42, errors: [] });
   } finally {
-    await restarted.dispose();
+    await restarted.shutdown();
   }
 }

@@ -274,12 +274,12 @@ Feature: IgnoreOld
       | OptimisticSyncWithPush |
       | ServerPush             |
 
-  Scenario: After clearing the internal action props, newer actions do not make older ones old.
+  Scenario: A new action does not supersede an action started before reset.
     Given An action with ignoreOld, dispatched with "A", which is still running.
-    When The store clears the internal action props.
+    When The store resets.
     And The action is dispatched with "B", and then with "C".
     Then "C" makes "B" old, but not "A".
-    And The state has "A" at the end, since "A" finished last, and was not old.
+    And The state keeps "C" because the store ignores the result of "A".
 
   Scenario: The ignoreOld property is not shown in the description of the action.
     Given An action with ignoreOld, and a field.

@@ -43,6 +43,6 @@ Feature: Lint: wait-condition-without-timeout
     When The code is linted.
     Then The warning says: {Message}
     Examples: 
-      | Where                     | Message                      |
-      | The store's waitCondition | it can't be cancelled        |
-      | The store's dispatchWhen  | only a `logOut()` cancels it |
+      | Where                     | Message                                                |
+      | The store's waitCondition | store.reset() or store.shutdown() aborts the wait      |
+      | The store's dispatchWhen  | store.reset() or store.shutdown() cancels the dispatch |

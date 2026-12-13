@@ -1,11 +1,13 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { KissAction, Persistor, Store } from '../src';
+import { KissAction, Persistor, Store, StoreException } from '../src';
 import { delayMillis } from '../src/utils';
 
 reporter(new FeatureFileReporter());
 
-const feature = new Feature('persistAndPausePersistor during logOut');
+const logout = new Feature('persistAndPausePersistor during logout');
+const feature = new Feature('persistAndPausePersistor during reset');
 
 type State = { n: number };
 
@@ -62,31 +64,34 @@ async function createStoreWithUnsavedState(persistor: SlowPersistor): Promise<St
   return store;
 }
 
-Bdd(feature)
-  .scenario('persistAndPausePersistor during logOut does not save the state of the previous user.')
+Bdd(logout)
+  .scenario('Pausing persistence during a logout action does not save the previous user’s state.')
   .given('A store with a persistor, and a state of the previous user that is not saved yet.')
-  .and('A save of the previous user\'s state would take [Old save] ms, and a save of the initial-state 0 ms.')
-  .when('logOut is called, and while it waits for its throttle, persistAndPausePersistor is called.')
+  .and('Saving the initial state takes [Save time] ms.')
+  .when('A logout action starts reset and the app calls persistAndPausePersistor during cleanup.')
   .then('The state of the previous user is never saved.')
-  .and('The saved state, and the last persisted state, are the initial-state of logOut.')
-  .and('When persistAndPausePersistor finishes, the initial-state of logOut is already saved.')
-  .example(val('Old save', 60))
-  .example(val('Old save', 0))
+  .and('The saved state, and the last persisted state, are the initial-state of reset.')
+  .and('When persistAndPausePersistor finishes, the initial-state of reset is already saved.')
+  .example(val('Save time', 60))
+  .example(val('Save time', 0))
   .run(async (ctx) => {
     const persistor = new SlowPersistor();
     const store = await createStoreWithUnsavedState(persistor);
     let storedWhenPersistAndPauseFinished: State | null = null;
 
-    persistor.delay = ctx.example.val('Old save');
-    const logOut = store.logOut({initialState: {n: 0}, throttle: 20, actionsThrottle: 0});
-    await delayMillis(5);
+    class Logout extends KissAction<State> {
+      async reduce() {
+        await this.store.reset({ initialState: {n: 0}, resetAction: new NoOpResetAction() });
+        return null;
+      }
+    }
+
+    persistor.delay = ctx.example.val('Save time');
+    const action = store.dispatchAndWait(new Logout());
     const persistAndPause = store.persistAndPausePersistor()
       .then(() => storedWhenPersistAndPauseFinished = persistor.stored);
-    await delayMillis(1);
-    persistor.delay = 0;
-
-    await Promise.all([logOut, persistAndPause]);
-    await delayMillis(100);
+    const [status] = await Promise.all([action, persistAndPause]);
+    expect(status.isDispatchAborted).toBe(true);
 
     expect(persistor.calls).not.toContain('save start 7');
     expect(persistor.stored).toEqual({n: 0});
@@ -96,20 +101,19 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('After persistAndPausePersistor is called during logOut, the persistor stays paused after logOut.')
+  .scenario('After persistAndPausePersistor is called during reset, the persistor stays paused after reset.')
   .given('A store with a persistor.')
-  .and('persistAndPausePersistor was called while logOut was running.')
-  .when('logOut finishes, and then the state changes.')
+  .and('persistAndPausePersistor was called while reset was running.')
+  .when('reset finishes, and then the state changes.')
   .then('The new state is not saved, since the persistor is paused.')
   .and('When persistAndPausePersistor is called again, the new state is saved.')
   .run(async (_) => {
     const persistor = new SlowPersistor();
     const store = await createStoreWithUnsavedState(persistor);
 
-    const logOut = store.logOut({initialState: {n: 0}, throttle: 20, actionsThrottle: 0});
-    await delayMillis(5);
+    const reset = store.reset({ initialState: {n: 0}, resetAction: new NoOpResetAction() });
     const persistAndPause = store.persistAndPausePersistor();
-    await Promise.all([logOut, persistAndPause]);
+    await Promise.all([reset, persistAndPause]);
 
     store.dispatch(new SetN(3));
     await delayMillis(20);
@@ -120,23 +124,24 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A logOut waits for the save of another logOut, before deleting and saving its initial-state.')
-  .given('A store with a persistor.')
-  .and('A 1st logOut, whose save of its initial-state {n: 1} takes 60 ms.')
-  .when('A 2nd logOut, with initial-state {n: 2}, runs at the same time, and its save takes 0 ms.')
-  .then('The 2nd logOut deletes and saves only after the save of the 1st one finishes.')
-  .and('The saved state is the initial-state of the 2nd logOut, which is also the store state.')
+  .scenario('A second reset cannot interrupt an initial save but can run after it finishes.')
+  .given('A store with a persistor writing the first initial state.')
+  .when('A second reset runs before the save completes.')
+  .then('The second reset rejects without deleting the first state.')
+  .and('A later reset replaces and saves the state normally.')
   .run(async (_) => {
     const persistor = new SlowPersistor();
     const store = await createStoreWithUnsavedState(persistor);
 
     persistor.delay = 60;
-    const logOut1 = store.logOut({initialState: {n: 1}, throttle: 0, actionsThrottle: 0});
-    const logOut2 = store.logOut({initialState: {n: 2}, throttle: 10, actionsThrottle: 0});
+    const reset1 = store.reset({ initialState: {n: 1}, resetAction: new NoOpResetAction() });
     await delayMillis(5);
+    expect(persistor.calls).toEqual(['delete', 'save start 1']);
+    await expect(store.reset({ initialState: {n: 2}, resetAction: new NoOpResetAction() })).rejects.toThrow(StoreException);
+    await reset1;
+    expect(persistor.stored).toEqual({n: 1});
     persistor.delay = 0;
-    await Promise.all([logOut1, logOut2]);
-    await delayMillis(100);
+    await store.reset({ initialState: {n: 2}, resetAction: new NoOpResetAction() });
 
     expect(persistor.calls).toEqual(['delete', 'save start 1', 'save end 1', 'delete', 'save start 2', 'save end 2']);
     expect(persistor.stored).toEqual({n: 2});

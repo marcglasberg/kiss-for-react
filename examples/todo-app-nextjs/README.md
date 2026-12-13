@@ -49,12 +49,8 @@ of the README at the root of the repository.
   server's todos with the filter the user chose on the last visit. Hydration still renders the
   server state (the HTML), and the page catches up after. On the server there is no
   localStorage, so `src/infra/store.ts` gives the persistor to the store only in the browser.
-- **`typeName` for the `ClassPersistor` under minification.** The persistor saves the classes
-  by name, and Next.js minifies class names in the production build (`TodoItem` becomes `e`),
-  so `State`, `TodoList` and `TodoItem` declare `static readonly typeName = '...'`, the stable
-  name the persistor uses instead. Without it, the persistor throws a `StoreException` when
-  it's created, explaining this. The Vite app doesn't need it, since its `vite.config.ts` turns
-  off the minification of class names (`keepNames: true`); Next.js has no such setting.
+- **Stable names for persistence.** `ClassPersistor` requires a static `typeName` on
+  `State`, `TodoList` and `TodoItem`. The names stay the same across production builds.
 
 Where things are: the root layout in `app/layout.tsx` (a server component, which renders
 `KissProvider`, the nav and the dialog's `#dialog-root`); the todo page in `app/page.tsx` (a

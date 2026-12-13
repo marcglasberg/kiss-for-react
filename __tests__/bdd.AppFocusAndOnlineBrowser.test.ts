@@ -32,12 +32,12 @@ Bdd(feature)
     visibilityState = 'hidden';
     let store = createStore();
     expect(store.isFocused).toBe(false);
-    await store.dispose();
+    await store.shutdown();
 
     visibilityState = 'visible';
     store = createStore();
     expect(store.isFocused).toBe(true);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -59,7 +59,7 @@ Bdd(feature)
     expect(store.isFocused).toBe(true);
     expect(notifications).toEqual([false, true]);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -71,12 +71,12 @@ Bdd(feature)
     onLine = false;
     let store = createStore();
     expect(store.isOnline).toBe(false);
-    await store.dispose();
+    await store.shutdown();
 
     onLine = true;
     store = createStore();
     expect(store.isOnline).toBe(true);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -98,7 +98,7 @@ Bdd(feature)
     expect(store.isOnline).toBe(true);
     expect(notifications).toEqual([false, true]);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -114,7 +114,7 @@ Bdd(feature)
     expect(store.isFocused).toBe(true);
     expect(store.isOnline).toBe(true);
 
-    await store.dispose();
+    await store.shutdown();
     hide();
     goOffline();
 
@@ -142,7 +142,7 @@ Bdd(feature)
     hide();
     expect(store.isFocused).toBe(false);
 
-    await store.dispose();
+    await store.shutdown();
   });
 
 // ---------------------------------------------------------------------------------------------

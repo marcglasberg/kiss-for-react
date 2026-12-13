@@ -1,6 +1,6 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
-import { createStore, stateClass } from '../src';
+import { createStore, stateClass, StoreException } from '../src';
 
 import * as ts from 'typescript';
 import { runInNewContext } from 'vm';
@@ -40,15 +40,68 @@ Bdd(feature)
   .then('Both instances retain their constructor arguments and methods.')
   .run(async () => {
     for (const experimentalDecorators of [false, true]) {
-      const result = ts.transpileModule(`
+      const greeting = compile(`
         @stateClass
         class User {
           constructor(public readonly name: string) {}
           greeting() { return this.name; }
         }
         new User('Mary').greeting();
-      `, {compilerOptions: {target: ts.ScriptTarget.ES2022, experimentalDecorators}, reportDiagnostics: true});
-      expect(result.diagnostics).toEqual([]);
-      expect(runInNewContext(result.outputText, {stateClass})).toBe('Mary');
+      `, experimentalDecorators);
+      expect(greeting).toBe('Mary');
+    }
+  });
+
+function compile(source: string, experimentalDecorators: boolean) {
+  const result = ts.transpileModule(source, {
+    compilerOptions: {target: ts.ScriptTarget.ES2022, experimentalDecorators},
+    reportDiagnostics: true,
+  });
+  expect(result.diagnostics).toEqual([]);
+  return runInNewContext(result.outputText, {stateClass});
+}
+
+Bdd(feature)
+  .scenario('The named decorator works with modern and legacy decorators.')
+  .given('A class with a saved name and subclasses that specify their own names.')
+  .when('The compiler uses either decorator format.')
+  .then('Each class keeps its own name and its methods, including when both names match.')
+  .run(async () => {
+    for (const legacy of [false, true]) {
+      const names = compile(`
+        @stateClass('Base') class Parent { greet() { return 'Hello'; } }
+        @stateClass('Child') class Child extends Parent {}
+        @stateClass('Old') class Renamed extends Parent { static readonly typeName = 'Old'; }
+        @stateClass class Other extends Parent { static readonly typeName = 'Other'; }
+        [Reflect.get(Parent, 'typeName'), Reflect.get(Child, 'typeName'),
+          Renamed.typeName, Other.typeName, new Child().greet()];
+      `, legacy);
+      expect(names).toEqual(['Base', 'Child', 'Old', 'Other', 'Hello']);
+    }
+  });
+
+Bdd(feature)
+  .scenario('Different names for the same class are rejected in both decorator formats.')
+  .given('A class with different names in the decorator and the static field.')
+  .when('The class is defined.')
+  .then('A StoreException identifies the class and both names.')
+  .run(async () => {
+    for (const legacy of [false, true]) {
+      const define = () => compile(`
+        @stateClass('Task') class Item { static readonly typeName = 'Todo'; }
+      `, legacy);
+      expect(define).toThrow(StoreException);
+      expect(define).toThrow(/Item.*Task.*Todo/);
+    }
+  });
+
+Bdd(feature)
+  .scenario('The decorator rejects invalid saved names.')
+  .given('An empty name, a reserved name or a value that is not a string.')
+  .when('The class is defined.')
+  .then('Kiss throws a StoreException.')
+  .run(async () => {
+    for (const name of ["''", "'@Map'", '123', 'null']) {
+      expect(() => compile('@stateClass(' + name + ') class Item {}', false)).toThrow(StoreException);
     }
   });

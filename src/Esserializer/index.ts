@@ -19,14 +19,9 @@ export class Serializer {
   /** Classes available to every `deserialize` call, in addition to the ones passed to it. */
   private static registeredClasses: Array<ClassOrEnum> = [];
 
-  /** Globally registers classes or enums. */
+  /** Makes these classes available to all later deserialize calls. */
   public static registerClasses(classesOrEnums: Array<ClassOrEnum>) {
     this.registeredClasses.push(...classesOrEnums);
-  }
-
-  /** Globally registers a class or enum. */
-  public static registerClass(classOrEnum: ClassOrEnum) {
-    this.registeredClasses.push(classOrEnum);
   }
 
   /** Clears all globally registered classes. */

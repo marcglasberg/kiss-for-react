@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, Store, Persistor } from '../src';
@@ -392,8 +393,8 @@ Bdd(feature)
 Bdd(feature)
   .scenario('Logging out while the persisted state is still being read throws, and changes nothing.')
   .given('A store whose persisted state is still being read.')
-  .when('logOut is called before the read finishes.')
-  .then('logOut throws a StoreException.')
+  .when('reset is called before the read finishes.')
+  .then('reset throws a StoreException.')
   .and('After the read finishes, the store has the state that was read, and it is still persisted.')
   .run(async (_) => {
 
@@ -409,7 +410,7 @@ Bdd(feature)
     const persistor = new SlowPersistor();
     const store = new Store<string>({ initialState: 'initial', persistor });
 
-    await expect(store.logOut({ initialState: 'initial', throttle: 0, actionsThrottle: 0 }))
+    await expect(store.reset({ initialState: 'initial', resetAction: new NoOpResetAction() }))
       .rejects.toBeInstanceOf(StoreException);
 
     await store.ready();
@@ -417,8 +418,8 @@ Bdd(feature)
     expect(store.state).toBe('old-user');
     expect(persistor.saved).toBe('old-user');
 
-    // After the read, logOut works.
-    await store.logOut({ initialState: 'initial', throttle: 0, actionsThrottle: 0 });
+    // After the read, reset works.
+    await store.reset({ initialState: 'initial', resetAction: new NoOpResetAction() });
     expect(store.state).toBe('initial');
     expect(persistor.saved).toBe('initial');
   });

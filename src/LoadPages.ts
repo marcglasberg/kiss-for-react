@@ -25,6 +25,7 @@ import { kissAbort, StoreException } from './StoreException';
  * If you persist the state with a `ClassPersistor`, add `Pages` to its classes.
  */
 export class Pages<Page, PageParam = unknown> {
+  static readonly typeName: string = 'Pages';
 
   constructor(
     readonly pages: readonly Page[] = [],
@@ -410,6 +411,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
         param = next;
       }
       const page = await this.loadPage(param, 'forward');
+      this._storeResetOrShutdownGuard.throwIfTriggered();
       pages = addToEnd(pages, page, this.maxPages);
       params = addToEnd(params, param, this.maxPages);
     }

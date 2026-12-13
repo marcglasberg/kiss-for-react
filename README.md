@@ -924,7 +924,7 @@ again.
 
 [Learn more](https://kissforreact.org/react/advanced-actions/paged-loading)
 
-## Disposing the store
+## Shutting down the store
 
 Apps have long-lived things that are not state, and must not go in the state: intervals,
 WebSockets, `EventSource`s, `AbortController`s, listeners etc.
@@ -952,10 +952,8 @@ export class StopClockAction extends KissAction<State> {
 }
 ```
 
-To end the store, when the app finishes, the user logs out, or at the end of each test,
-call `store.dispose()`. It shuts down the store, stops all the action features, cancels
-the waiting `dispatchWhen`s, pauses the persistor, and disposes all the props.
-It returns a promise that waits for the async disposals.
+When the app finishes or a test ends, call `await store.shutdown()` to stop the store
+permanently and release its resources.
 
 [Learn more](https://kissforreact.org/react/miscellaneous/store-props)
 

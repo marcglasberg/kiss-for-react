@@ -30,7 +30,7 @@ Feature: Persistor that throws synchronously
       | throws  |
       | rejects |
 
-  Scenario Outline: persistAndPausePersistor completes after logOut failed to save the initial state.
+  Scenario Outline: persistAndPausePersistor completes after reset failed to save the initial state.
     Given A store with a persistor that saves to a synchronous storage.
     And The storage is full.
     And We logged out, and saving the initial state failed, because the persistor <Failure>.

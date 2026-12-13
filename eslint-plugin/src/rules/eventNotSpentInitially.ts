@@ -1,5 +1,6 @@
 import { AST_NODE_TYPES, TSESLint, TSESTree } from '@typescript-eslint/utils';
-import { contains, createRule, isTestFile, kissImportName, memberName } from '../utils.js';
+import { contains, createRule, getTypeInfo, isTestFile, kissImportName, memberName } from '../utils.js';
+import { kissObjectKind } from '../storeUsage.js';
 import { initialStateOption } from '../stateClasses.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
@@ -16,7 +17,7 @@ type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
  * ```
  *
  * Checked in a static `initialState` (property, getter or method) of any class, and in the
- * `initialState` given to `createStore`, `new Store` or `logOut`. Not reported in tests.
+ * `initialState` given to `createStore`, `new Store` or `store.reset`. Not reported in tests.
  *
  * Fix (suggestion): replace it with `Evt.spent()` (or `EvtState.spent()`), keeping the type
  * arguments, if any: `new Evt<string>('x')` becomes `Evt.spent<string>()`.
@@ -68,7 +69,7 @@ export default createRule({
 /**
  * True if the node is inside a static `initialState` member of a class (a property, getter or
  * method), or inside the `initialState` option of `createStore(...)`, `new Store(...)` or
- * `store.logOut(...)`.
+ * `store.reset(...)`.
  */
 function isInInitialState(node: TSESTree.Node, context: Context): boolean {
   for (let current = node.parent; current; current = current.parent) {
@@ -76,7 +77,7 @@ function isInInitialState(node: TSESTree.Node, context: Context): boolean {
       current.static && memberName(current) === 'initialState') return true;
 
     if (current.type === AST_NODE_TYPES.CallExpression || current.type === AST_NODE_TYPES.NewExpression) {
-      const initialState = isStoreCreation(current, context) || isLogOut(current) ? initialStateOption(current) : null;
+      const initialState = isStoreCreation(current, context) || isReset(current, context) ? initialStateOption(current) : null;
       if (initialState && contains(initialState, node)) return true;
     }
   }
@@ -90,8 +91,9 @@ function isStoreCreation(node: TSESTree.CallExpression | TSESTree.NewExpression,
     (node.type === AST_NODE_TYPES.NewExpression && kissName === 'Store');
 }
 
-/** `something.logOut(...)`. */
-function isLogOut(node: TSESTree.CallExpression | TSESTree.NewExpression): boolean {
+/** `store.reset(...)`. */
+function isReset(node: TSESTree.CallExpression | TSESTree.NewExpression, context: Context): boolean {
   return node.type === AST_NODE_TYPES.CallExpression && node.callee.type === AST_NODE_TYPES.MemberExpression &&
-    !node.callee.computed && node.callee.property.type === AST_NODE_TYPES.Identifier && node.callee.property.name === 'logOut';
+    !node.callee.computed && node.callee.property.type === AST_NODE_TYPES.Identifier && node.callee.property.name === 'reset' &&
+    kissObjectKind(node.callee.object, context, getTypeInfo(context)) === 'store';
 }

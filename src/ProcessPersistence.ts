@@ -29,10 +29,13 @@ export class ProcessPersistence<St> {
   // True if a `PersistAction` was dispatched while a persistence operation was running.
   // When it finishes, the state is persisted ignoring the throttle.
   private _isPersistActionWaiting = false;
-  // How many `logOut` calls are running. See `_startLogOut`.
-  private _logOutsRunning = 0;
-  // Called when no `logOut` is running anymore. See `_waitForLogOut`.
-  private _logOutWaiters: (() => void)[] = [];
+  private _closed = false;
+  // An explicit deletion also makes newestState differ from lastPersistedState.
+  // Only save on shutdown if the app actually has a pending change.
+  private _pendingSave = false;
+  private _resetting = false;
+  private _pauseAfterReset = false;
+  private _resetWaiters: ((saved: boolean) => void)[] = [];
 
   /**
    * Called with the persistence errors: the errors thrown by `Persistor.persistDifference`
@@ -40,7 +43,7 @@ export class ProcessPersistence<St> {
    * while reading the persisted state, and the errors added with `Persistor.addError`.
    * The `originalError` is the error before `Persistor.wrapError` (or the same error, if it
    * didn't go through `wrapError`). If not set, the errors are logged with `Store.log()`.
-   * The `observeOnly` is true when the error is also thrown to the caller (by `logOut`), so it
+   * The `observeOnly` is true when the error is also thrown to the caller (by `reset`), so it
    * should only be observed (given to the `errorObserver`), and not thrown again.
    */
   onError: ((error: any, originalError: any, observeOnly: boolean) => void) | null = null;
@@ -85,22 +88,25 @@ export class ProcessPersistence<St> {
     try {
       stateReadFromPersistor = await this.persistor.readState();
     } catch (error) {
+      if (this._closed) return;
       this.log('Error reading state:' + error + '. State will reset.');
       this.reportError(error);
 
       try {
-        await this.persistor.deleteState();
+        if (this._closed) return;
+        await this._runAlone(() => this.persistor.deleteState());
       } catch (error) {
         this.log('Error deleting the state:' + error + '.');
         this.reportError(error);
       }
     }
 
+    if (this._closed) return;
     if (stateReadFromPersistor === null) {
       try {
         // If it was not possible to read the persisted state,
         // we persist the initial-state passed to the Store constructor.
-        await this.persistor.saveInitialState(initialState);
+        await this._runAlone(() => this.persistor.saveInitialState(initialState));
       } catch (error) {
         // Nothing was saved. Otherwise, the next save would diff against the initial-state,
         // which was never saved. With null, the next save saves the whole state.
@@ -187,6 +193,7 @@ export class ProcessPersistence<St> {
    */
   async saveInitialState(initialState: St): Promise<void> {
     return this._runAlone(async () => {
+      this._pendingSave = false;
       this.lastPersistedState = initialState;
       try {
         await this.persistor.saveInitialState(initialState);
@@ -218,6 +225,8 @@ export class ProcessPersistence<St> {
    */
   async deleteState(): Promise<void> {
     return this._runAlone(async () => {
+      this._cancelTimer();
+      this._pendingSave = false;
       this.lastPersistedState = null;
       await this.persistor.deleteState();
     });
@@ -230,6 +239,7 @@ export class ProcessPersistence<St> {
    */
   private async _runAlone<T>(operation: () => Promise<T>): Promise<T> {
     while (this.isPersisting) await this._waitForPersisting();
+    if (this._closed) throw new StoreException('The store was shut down.');
     this._startOperation();
     try {
       return await operation();
@@ -264,130 +274,60 @@ export class ProcessPersistence<St> {
       this._process(null, this.newestState as St, persistActionWaiting);
   }
 
-  /**
-   * Call `logOut()` when you want to delete the persisted state, and return the store
-   * state to the given initial-state. That's usually necessary when the user logs out
-   * of your app, or the user deletes its account, so that another user may log in,
-   * or start a new sign-up process.
-   *
-   * Note: If you know about any timers or async processes that you may have started,
-   * you should stop/cancel them all before calling this method.
-   *
-   * You may opt to:
-   *
-   * - Wait for `throttle` milliseconds to make sure all async processes that the app may
-   * have started have time to finish. The default `throttle` is 3000 milliseconds (3 seconds).
-   *
-   * - Wait for all actions currently running to finish, but wait at most `actionsThrottle`
-   * milliseconds. If the actions are not finished by then, the state will be deleted anyway.
-   * The default `actionsThrottle` is 6000 milliseconds (6 seconds).
-   *
-   * The result of the actions dispatched before logOut is discarded, and so are the actions
-   * they dispatch after it.
-   *
-   * Same as `store.logOut`. See it for more details.
-   */
-  async logOut({
-                 store,
-                 initialState,
-                 throttle = 3000,
-                 actionsThrottle = 6000,
-               }: {
-    store: Store<St>,
-    initialState: St,
-    throttle?: number,
-    actionsThrottle?: number,
-  }): Promise<void> {
-    return store._logOut(this, initialState, throttle, actionsThrottle);
-  }
-
-  /**
-   * For Kiss internal use only. Called by the store when `logOut` starts.
-   * While a logOut is running, the persistor doesn't start a new persistence process
-   * (except to persist the initial-state). This is kept apart from `pause`/`resume`, so that
-   * a persistor paused by the app, before or during logOut, stays paused after it.
-   * @internal
-   */
-  _startLogOut(): void {
-    // Logging out while the persisted state is still being read is a developer error:
+  /** @internal */
+  _startReset(): void {
+    // Resetting while the persisted state is still being read is a developer error:
     // the read would finish afterwards and bring back the old user's state.
     if (!this.isReady)
       throw new StoreException(
-        'Called logOut() while the persisted state is still being read. ' +
-        'Wait for store.ready() before calling logOut().');
+        'Called reset() while the persisted state is still being read. ' +
+        'Wait for store.ready() before calling reset().');
 
-    this._logOutsRunning++;
+    if (this._resetting) throw new StoreException('A reset() is already in progress.');
+    this._resetting = true;
+    this._pauseAfterReset = false;
+    this.isPaused = true;
     this._cancelTimer();
   }
 
-  /**
-   * For Kiss internal use only. Called by the store during `logOut`.
-   * If the state is currently being persisted, we can't delete it right now. Wait until the
-   * current persistence finishes. Since a logOut is running, no new persistence process will
-   * start after that.
-   * @internal
-   */
-  async _waitWhilePersisting(): Promise<void> {
-    while (this.isPersisting) await this._waitForPersisting();
-  }
-
-  /**
-   * For Kiss internal use only. Called by the store during `logOut`, to delete the persisted
-   * state. If it fails, the error is reported (only observed, since logOut throws it), and
-   * returned. Returns `null` if it succeeded.
-   * @internal
-   */
-  async _deleteLogOutState(): Promise<{ error: any } | null> {
-    // Another logOut that runs at the same time may be persisting its initial-state.
-    await this._waitWhilePersisting();
+  /** @internal */
+  async _deleteResetState(): Promise<void> {
+    // deleteState serializes the deletion with an in-flight save.
     try {
       await this.deleteState();
-      return null;
     } catch (error) {
       this.reportError(error, error, true);
-      return { error };
+      throw error;
     }
   }
 
-  /**
-   * For Kiss internal use only. Called by the store during `logOut`, to persist the initial-state.
-   * Note this is done even if the persistor is paused. If it fails, the error (after
-   * `Persistor.wrapError`) is reported (only observed, since logOut throws it), and returned.
-   * Returns `null` if it succeeded, or if `wrapError` swallowed the error.
-   * @internal
-   */
-  async _persistLogOutState(initialState: St): Promise<{ error: any } | null> {
-    // Another logOut that runs at the same time may be persisting its initial-state. If both
-    // saves ran at the same time, the one that finishes last would win, and it could be the
-    // initial-state of the other logOut.
-    await this._waitWhilePersisting();
-    return this._persist(new Date(), initialState, true);
+  /** @internal */
+  async _persistResetState(initialState: St): Promise<void> {
+    // The state can be identical to the old one. There may have been no
+    // state change notification, but we just deleted the persisted copy.
+    this.newestState = initialState;
+    this.lastPersistTime = new Date();
+    try {
+      await this.saveInitialState(initialState);
+    } catch (error) {
+      // If the initial save fails, the store must not dispatch resetAction.
+      let processed: unknown;
+      try {
+        processed = this.persistor.wrapError?.(error) ?? error;
+      } catch (wrapped) {
+        processed = wrapped;
+      }
+      this.reportError(processed, error, true);
+      throw processed;
+    }
   }
 
-  /**
-   * For Kiss internal use only. Called by the store when `logOut` finishes (even if it failed).
-   * If no other logOut is running, and the persistor is not paused, persistence resumes: if the
-   * state changed after the initial-state was persisted, this persists the new state.
-   * @internal
-   */
-  _endLogOut(): void {
-    this._logOutsRunning--;
-    if (this._logOutsRunning > 0) return;
-
-    const waiters = this._logOutWaiters;
-    this._logOutWaiters = [];
-    for (const resolve of waiters) resolve();
-
-    if (!this.isPaused && this.isInit)
-      this.process(null, this.newestState as St);
-  }
-
-  /**
-   * Resolves when no `logOut` is running anymore.
-   * Only call it while `_logOutsRunning` is more than zero.
-   */
-  private _waitForLogOut(): Promise<void> {
-    return new Promise<void>(resolve => this._logOutWaiters.push(resolve));
+  /** @internal */
+  _endReset(saved: boolean): void {
+    this._resetting = false;
+    this.isPaused = this._closed || !saved || this._pauseAfterReset;
+    for (const resolve of this._resetWaiters) resolve(saved);
+    this._resetWaiters = [];
   }
 
   /**
@@ -412,6 +352,7 @@ export class ProcessPersistence<St> {
    * as if the action were a `PersistAction`.
    */
   private _process(action: KissAction<St> | null, newState: St, ignoreThrottle: boolean): boolean {
+    if (this._closed) return false;
     // True if an earlier state change was not saved yet. For example, because it's waiting for
     // the throttle, for a running save to finish, or for the paused persistor to resume.
     const hasUnsavedChange = this.isInit && (this.newestState !== this.lastPersistedState);
@@ -444,10 +385,8 @@ export class ProcessPersistence<St> {
       return false;
     }
 
+    this._pendingSave = true;
     if (this.isPaused) return false;
-
-    // While a logOut is running, don't persist. When it finishes, it persists what's needed.
-    if (this._logOutsRunning > 0) return false;
 
     // While the initial state is being read/saved, don't persist. It will be persisted when it finishes.
     if (!this.isReady) return false;
@@ -511,14 +450,7 @@ export class ProcessPersistence<St> {
 
   // Never rejects. A `persistDifference` that throws synchronously, or returns a rejected
   // promise, is handled the same way: its error is reported, and the state is not saved.
-  /**
-   * Returns the error (after `Persistor.wrapError`) if the save failed, or `null` if it
-   * succeeded, or if `wrapError` swallowed the error. If `observeOnly` is true, the error is
-   * only observed, since the caller throws it.
-   */
-  private async _persist(now: Date, newState: St, observeOnly: boolean = false)
-    : Promise<{ error: any } | null> {
-    let failure: { error: any } | null = null;
+  private async _persist(now: Date, newState: St): Promise<void> {
     this._startOperation();
     this.lastPersistTime = now;
     this.isANewStateAvailable = false;
@@ -532,6 +464,7 @@ export class ProcessPersistence<St> {
       // Only consider the state persisted if it succeeded. Otherwise, the next time we persist,
       // the difference will be calculated from the last state that was actually persisted.
       this.lastPersistedState = newState;
+      this._pendingSave = this.newestState !== newState;
     }
       //
     catch (error) {
@@ -544,18 +477,14 @@ export class ProcessPersistence<St> {
         // If `wrapError` throws, the thrown error is used instead.
         processedError = _error;
       }
-      if (processedError !== null && processedError !== undefined) {
-        this.reportError(processedError, error, observeOnly);
-        failure = { error: processedError };
-      }
+      if (processedError !== null && processedError !== undefined)
+        this.reportError(processedError, error, this._resetting);
     }
       //
     finally {
       // If a new state became available while the present state was saving, save again.
       this._finishOperation();
     }
-
-    return failure;
   }
 
   /**
@@ -570,17 +499,25 @@ export class ProcessPersistence<St> {
    *
    */
   pause(): void {
+    if (this._resetting) this._pauseAfterReset = true;
     this.isPaused = true;
   }
 
-  /**
-   * For Kiss internal use only. Called by `store.dispose()`. Pauses the persistor, and cancels
-   * the pending save (a state change waiting for the throttle). A save that is already running
-   * still finishes.
-   */
+  /** Stop automatic saves and cancel the throttle timer. */
   dispose(): void {
-    this.isPaused = true;
+    this._closed = true;
+    this.pause();
     this._cancelTimer();
+  }
+
+  /** @internal Stop scheduling writes immediately, then finish saving before cleanup. */
+  async _shutdown(persist: boolean): Promise<void> {
+    // A reset pauses persistence, including after failure. Never write the old session back.
+    const save = persist && this.isReady && !this.isPaused;
+    this.dispose();
+    if (this.isPersisting) await this._waitForPersisting();
+    if (save && this._pendingSave && this.lastPersistedState !== this.newestState)
+      await this._persist(new Date(), this.newestState as St);
   }
 
   /**
@@ -589,15 +526,12 @@ export class ProcessPersistence<St> {
    *
    *
    * When `persistAndPause` is called while the persisted state is still being read, while a
-   * `logOut` is running, or while a persistence process is running, it waits for them to
-   * finish. Note logOut persists its initial-state, and the state before it is never persisted. Then, if the current state is
+   * `reset` is running, or while a persistence process is running, it waits for them to
+   * finish. Note reset persists its initial-state, and the state before it is never persisted. Then, if the current state is
    * not yet persisted, it immediately starts a new persistence process (ignoring `throttle`).
    * The returned promise completes when the current state is persisted.
    *
-   * If the save fails, the returned promise still resolves. It never rejects. This is on
-   * purpose, not a bug: this method is usually called when the app is shutting down or going to
-   * the background, and then the app can't recover from a failed save anyway. The error is not
-   * lost: it's reported (see `onError`) before the promise resolves, so it can be logged.
+   * If the save fails, Kiss reports the error (see `onError`) and the promise still resolves.
    *
    * Then, the Persistor will not start another persistence process, until method `resume` is
    * called.
@@ -607,23 +541,23 @@ export class ProcessPersistence<St> {
    *
    */
   async persistAndPause(): Promise<void> {
-    this.isPaused = true;
+    if (this._closed) return;
+    this.pause();
 
     this._cancelTimer();
 
     // If the persisted state is still being read, wait until it finishes.
     await this._ready;
 
-    // If a logOut is running, the current state belongs to the previous user, and must not be
-    // persisted. Wait until the logOut finishes, since it persists its initial-state (even
-    // though the persistor is paused). And if the state is being persisted, wait until it
-    // finishes. Since the persistor is paused, no new persistence process will start after that.
-    while (this._logOutsRunning > 0 || this.isPersisting) {
-      if (this._logOutsRunning > 0) await this._waitForLogOut();
-      else await this._waitForPersisting();
+    // Never flush the previous user's state during or after a failed reset.
+    while (this._resetting || this.isPersisting) {
+      if (this._resetting) {
+        const saved = await new Promise<boolean>(resolve => this._resetWaiters.push(resolve));
+        if (!saved) return;
+      } else await this._waitForPersisting();
     }
 
-    if (this.isInit && (this.lastPersistedState !== this.newestState)) {
+    if (!this._closed && this.isInit && (this.lastPersistedState !== this.newestState)) {
       const now = new Date();
       await this._persist(now, this.newestState as St); // TypeScript forced cast
     }
@@ -633,6 +567,11 @@ export class ProcessPersistence<St> {
    * Resumes persistence by the `Persistor`, after calling `pause` or `persistAndPause`.
    */
   resume(): void {
+    if (this._closed) return;
+    if (this._resetting) {
+      this._pauseAfterReset = false;
+      return;
+    }
     this.isPaused = false;
     if (this.isInit) this.process(null, this.newestState as St);
   }

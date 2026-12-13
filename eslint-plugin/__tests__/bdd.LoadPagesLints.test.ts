@@ -354,7 +354,7 @@ function dispatchThrows(action: KissAction<RuntimeState>, name: string): boolean
     if (!(error instanceof StoreException)) throw error;
     return true;
   } finally {
-    store.setShutDown(true);
+    void store.shutdown();
     jest.clearAllTimers();
     jest.useRealTimers();
   }

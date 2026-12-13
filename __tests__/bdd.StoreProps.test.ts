@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
 import { KissAction, Store } from '../src';
@@ -705,58 +706,43 @@ Bdd(feature)
 // ==========================================================================
 
 Bdd(feature)
-  .scenario('Clearing the internal action props does not touch the store props.')
+  .scenario('Shutdown removes and disposes all props, including ones added after shutdown.')
   .given('A store with a disposable prop.')
-  .when('The internal action props are cleared.')
-  .then('The prop is still there, and was not disposed.')
-  .run(async (_) => {
+  .when('The store shuts down and a new resource arrives.')
+  .then('Both resources are disposed once and the store keeps neither.')
+  .run(async () => {
     const store = createStore();
-    const value = new Disposable();
-    store.setProp('res', value);
-
-    store.clearInternalActionProps();
-
-    expect(store.prop('res')).toBe(value);
-    expect(value.disposed).toBe(0);
+    const first = new Disposable();
+    const late = new Disposable();
+    store.setProp('res', first);
+    await store.shutdown();
+    store.setProp('res', late);
+    expect(store.props.size).toBe(0);
+    expect(first.disposed).toBe(1);
+    expect(late.disposed).toBe(1);
   });
 
 Bdd(feature)
-  .scenario('Shutting down the store does not dispose the props.')
-  .given('A store with a disposable prop.')
-  .when('The store is shut down.')
-  .then('The prop is still there, and was not disposed.')
-  .run(async (_) => {
-    const store = createStore();
-    const value = new Disposable();
-    store.setProp('res', value);
-
-    store.setShutDown(true);
-
-    expect(store.prop('res')).toBe(value);
-    expect(value.disposed).toBe(0);
-  });
-
-Bdd(feature)
-  .scenario('Logging out keeps the props, by default.')
+  .scenario('Reset disposes each prop once.')
   .given('A store with a disposable prop.')
   .when('The store logs out.')
-  .then('The prop is still there, and was not disposed.')
+  .then('The store disposes and removes the prop.')
   .run(async (_) => {
     const store = createStore();
     const value = new Disposable();
     store.setProp('res', value);
 
-    await store.logOut({ initialState: new State(0), throttle: 0, actionsThrottle: 0 });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
 
-    expect(store.prop('res')).toBe(value);
-    expect(value.disposed).toBe(0);
+    expect(store.prop('res')).toBeUndefined();
+    expect(value.disposed).toBe(1);
   });
 
 Bdd(feature)
-  .scenario('Logging out can dispose all the props.')
+  .scenario('Reset removes all props immediately.')
   .given('A store with disposable props.')
-  .when('The store logs out with disposeProps true.')
-  .then('All props are disposed and removed, before logOut waits.')
+  .when('The store starts a reset.')
+  .then('All props are disposed and removed, before reset waits for asynchronous cleanup.')
   .run(async (_) => {
     const store = createStore();
     const value1 = new Disposable();
@@ -764,7 +750,7 @@ Bdd(feature)
     store.setProp('res1', value1);
     store.setProp('res2', value2);
 
-    const promise = store.logOut({ initialState: new State(0), throttle: 0, actionsThrottle: 0, disposeProps: true });
+    const promise = store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
 
     // Disposed right away, so that the previous user's timers and listeners stop.
     expect(value1.disposed).toBe(1);
@@ -773,31 +759,6 @@ Bdd(feature)
 
     await promise;
     expect(store.props.size).toBe(0);
-  });
-
-Bdd(feature)
-  .scenario('Logging out can dispose only some of the props.')
-  .given('A store with a prop that belongs to the user, and a prop that belongs to the app.')
-  .when('The store logs out with a disposeProps predicate that selects the user prop.')
-  .then('The user prop is disposed and removed.')
-  .and('The app prop is kept.')
-  .run(async (_) => {
-    const store = createStore();
-    const userListener = new Subscription();
-    const connectivityListener = new Subscription();
-    store.setProp('user', userListener);
-    store.setProp('connectivity', connectivityListener);
-
-    await store.logOut({
-      initialState: new State(0),
-      throttle: 0,
-      actionsThrottle: 0,
-      disposeProps: (key) => key === 'user',
-    });
-
-    expect(userListener.unsubscribed).toBe(1);
-    expect(connectivityListener.unsubscribed).toBe(0);
-    expect([...store.props.keys()]).toEqual(['connectivity']);
   });
 
 Bdd(feature)
@@ -850,43 +811,32 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Logging out with a disposeProps predicate that throws still finishes, and the store keeps working.')
-  .given('A store with an errorObserver, and a disposable prop.')
-  .when('The store logs out with a disposeProps predicate that throws.')
-  .then('The logOut finishes, and the error is given to the errorObserver.')
-  .and('The prop is kept.')
-  .and('The store accepts new actions, and can log out again.')
-  .run(async (_) => {
+  .scenario('When a disposer fails, reset removes every prop and allows another attempt.')
+  .given('A prop whose disposal fails, and another disposable prop.')
+  .when('The store resets.')
+  .then('The observer receives the error and reset rejects with the same error.')
+  .and('The store removes both props, accepts new actions and can reset again.')
+  .run(async () => {
     const observed: any[] = [];
     const store = createStore({ errorObserver: (params) => { observed.push(params); return null; } });
-    const error = new Error('Predicate failed');
+    const error = new Error('Disposal failed');
     const value = new Disposable();
+    store.setProp('bad', { unsubscribe() { throw error; } });
     store.setProp('res', value);
     await store.dispatchAndWait(new Tick());
-    expect(store.state.count).toBe(1);
 
-    await expect(store.logOut({
-      initialState: new State(0),
-      throttle: 0,
-      actionsThrottle: 0,
-      disposeProps: () => { throw error; },
-    })).resolves.toBeUndefined();
-
+    await expect(store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() })).rejects.toBe(error);
     expect(observed).toHaveLength(1);
     expect(observed[0].error).toBe(error);
-    expect(store.prop('res')).toBe(value);
-    expect(value.disposed).toBe(0);
-
-    // The store was reset, and it accepts new actions.
-    expect(store.state.count).toBe(0);
-    await store.dispatchAndWait(new Tick());
+    expect(store.props.size).toBe(0);
+    expect(value.disposed).toBe(1);
     expect(store.state.count).toBe(1);
+    await store.dispatchAndWait(new Tick());
+    expect(store.state.count).toBe(2);
 
-    // A later logOut, with a predicate that works, also finishes.
-    await store.logOut({ initialState: new State(0), throttle: 0, actionsThrottle: 0, disposeProps: () => true });
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     expect(store.state.count).toBe(0);
     expect(value.disposed).toBe(1);
-    expect(store.props.size).toBe(0);
   });
 
 Bdd(feature)

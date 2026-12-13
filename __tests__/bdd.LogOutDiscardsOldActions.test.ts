@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, OptimisticCommand, Persistor, Store, UserException } from '../src';
@@ -178,16 +179,16 @@ class SaveUserName extends OptimisticCommand<State, string | null> {
   }
 }
 
-/** Calls logOut and waits for it. Then changes the state, and dispatches an action. */
+/** Calls reset and waits for it. Then changes the state, and dispatches an action. */
 class LogOutAndThenContinue extends KissAction<State> {
   constructor(readonly child: KissAction<State>) {
     super();
   }
 
   async reduce() {
-    await this.store.logOut({initialState: new State(null), throttle: 0, actionsThrottle: 0});
+    await this.store.reset({ initialState: new State(null), resetAction: new NoOpResetAction() });
     this.dispatch(this.child);
-    return (state: State) => new State('after logOut', state.n);
+    return (state: State) => new State('after reset', state.n);
   }
 }
 
@@ -219,8 +220,8 @@ function createStore(options: { persistor?: Persistor<State>, errors?: any[], sh
   });
 }
 
-const logOut = (store: Store<State>) =>
-  store.logOut({initialState: new State(null), throttle: 0, actionsThrottle: 0});
+const reset = (store: Store<State>) =>
+  store.reset({ initialState: new State(null), resetAction: new NoOpResetAction() });
 
 function createLoadUser(kind: string, gate: Deferred): KissAction<State> {
   switch (kind) {
@@ -234,13 +235,13 @@ function createLoadUser(kind: string, gate: Deferred): KissAction<State> {
 }
 
 Bdd(feature)
-  .scenario('An action dispatched before logOut does not change the state when it finishes after logOut.')
+  .scenario('An action dispatched before reset does not change the state when it finishes after reset.')
   .given('A store with a persistor.')
   .and('An action that loads the user "bob", with an [Kind].')
   .and('The action was dispatched, and is still running.')
-  .when('logOut runs and finishes, and only then the action finishes.')
-  .then('The state is still the initial-state of logOut.')
-  .and('The persisted state is also the initial-state of logOut.')
+  .when('reset runs and finishes, and only then the action finishes.')
+  .then('The state is still the initial-state of reset.')
+  .and('The persisted state is also the initial-state of reset.')
   .and('The action finishes as aborted, not as failed.')
   .example(val('Kind', 'ASYNC reduce'))
   .example(val('Kind', 'ASYNC before, SYNC reduce'))
@@ -253,7 +254,7 @@ Bdd(feature)
     const action = createLoadUser(ctx.example.val('Kind'), gate);
     const promise = store.dispatchAndWait(action);
 
-    await logOut(store);
+    await reset(store);
     expect(store.state.user).toBeNull();
 
     gate.resolve(undefined);
@@ -267,10 +268,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An action dispatched before logOut that fails after logOut does not fail, and its error is not shown.')
+  .scenario('An action dispatched before reset that fails after reset does not fail, and its error is not shown.')
   .given('An action that fails with [Error] when it finishes.')
   .and('The action was dispatched, and is still running.')
-  .when('logOut runs and finishes, and only then the action fails.')
+  .when('reset runs and finishes, and only then the action fails.')
   .then('The action finishes as aborted, not as failed.')
   .and('The error is not given to the errorObserver.')
   .and('No error is shown to the user.')
@@ -289,7 +290,7 @@ Bdd(feature)
     const action = new FailsLater(gate, error);
     const promise = store.dispatchAndWait(action);
 
-    await logOut(store);
+    await reset(store);
     gate.resolve(undefined);
     const status = await promise;
 
@@ -300,12 +301,12 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An action dispatched before logOut cannot dispatch other actions after logOut.')
+  .scenario('An action dispatched before reset cannot dispatch other actions after reset.')
   .given('An action that, when it finishes, dispatches another action with [Method].')
   .and('The action was dispatched, and is still running.')
-  .when('logOut runs and finishes, and only then the action dispatches the other action.')
+  .when('reset runs and finishes, and only then the action dispatches the other action.')
   .then('The other action is not dispatched.')
-  .and('The state is still the initial-state of logOut.')
+  .and('The state is still the initial-state of reset.')
   .example(val('Method', 'dispatch'))
   .example(val('Method', 'dispatchAndWait'))
   .example(val('Method', 'dispatchSync'))
@@ -319,7 +320,7 @@ Bdd(feature)
     const child = new SetUser('bob');
     const promise = store.dispatchAndWait(new DispatchesLater(gate, ctx.example.val('Method'), child));
 
-    await logOut(store);
+    await reset(store);
     gate.resolve(undefined);
     await promise;
     await delayMillis(10);
@@ -329,10 +330,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('A dispatchWhen called by an action before logOut does not dispatch after logOut.')
+  .scenario('A dispatchWhen called by an action before reset does not dispatch after reset.')
   .given('An action that called dispatchWhen, to dispatch another action when n is 5.')
-  .and('The action finished, before logOut.')
-  .when('logOut runs and finishes, and then the state changes to n = 5.')
+  .and('The action finished, before reset.')
+  .when('reset runs and finishes, and then the state changes to n = 5.')
   .then('The other action is not dispatched.')
   .run(async (_) => {
     const store = createStore();
@@ -340,7 +341,7 @@ Bdd(feature)
     const child = new SetN(7);
     store.dispatch(new RegistersDispatchWhen(child));
 
-    await logOut(store);
+    await reset(store);
     store.dispatch(new SetN(5));
 
     expect(child.status.isDispatched).toBe(false);
@@ -348,12 +349,12 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An OptimisticCommand dispatched before logOut does not apply the server response after logOut.')
+  .scenario('An OptimisticCommand dispatched before reset does not apply the server response after reset.')
   .given('An OptimisticCommand that saves the user name, and puts the server response in the state.')
   .and('The command was dispatched, and its optimistic value was applied.')
-  .when('logOut runs and finishes, and only then the server responds.')
+  .when('reset runs and finishes, and only then the server responds.')
   .then('The server response is not applied.')
-  .and('The state is still the initial-state of logOut.')
+  .and('The state is still the initial-state of reset.')
   .and('The command finishes as aborted, not as failed.')
   .run(async (_) => {
     const store = createStore();
@@ -363,7 +364,7 @@ Bdd(feature)
     const promise = store.dispatchAndWait(command);
     expect(store.state.user).toBe('bob (saving)');
 
-    await logOut(store);
+    await reset(store);
     expect(store.state.user).toBeNull();
 
     serverResponse.resolve('bob (saved)');
@@ -375,13 +376,13 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An action that calls logOut and waits for it cannot change the state, or dispatch actions, after it.')
-  .given('An action that calls logOut and waits for it.')
-  .and('After logOut, the action dispatches another action, and changes the state.')
+  .scenario('An action that calls reset and waits for it cannot change the state, or dispatch actions, after it.')
+  .given('An action that calls reset and waits for it.')
+  .and('After reset, the action dispatches another action, and changes the state.')
   .when('The action is dispatched.')
   .then('The other action is not dispatched.')
-  .and('The state is the initial-state of logOut.')
-  .and('The action finishes as aborted, since it was dispatched before logOut.')
+  .and('The state is the initial-state of reset.')
+  .and('The action finishes as aborted, since it was dispatched before reset.')
   .run(async (_) => {
     const store = createStore();
     store.dispatch(new SetUser('bob'));
@@ -395,14 +396,14 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Actions dispatched after logOut run normally, and so do the actions they dispatch.')
-  .given('A logOut that already finished.')
+  .scenario('Actions dispatched after reset run normally, and so do the actions they dispatch.')
+  .given('A reset that already finished.')
   .when('An action is dispatched, which dispatches another action.')
   .then('Both actions run, and change the state.')
   .run(async (_) => {
     const store = createStore();
     store.dispatch(new SetUser('bob'));
-    await logOut(store);
+    await reset(store);
 
     const child = new SetUser('alice');
     const parent = new DispatchesChild(child);
@@ -414,11 +415,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An action dispatched before logOut, which finished before logOut, is not affected.')
+  .scenario('An action dispatched before reset, which finished before reset, is not affected.')
   .given('An ASYNC action that loads the user "bob".')
-  .when('The action finishes, and only then logOut runs.')
-  .then('The action completed OK, and changed the state before logOut.')
-  .and('After logOut, the state is the initial-state of logOut.')
+  .when('The action finishes, and only then reset runs.')
+  .then('The action completed OK, and changed the state before reset.')
+  .and('After reset, the state is the initial-state of reset.')
   .run(async (_) => {
     const store = createStore();
 
@@ -428,6 +429,6 @@ Bdd(feature)
     expect(status.isCompletedOk).toBe(true);
     expect(store.state.user).toBe('bob');
 
-    await logOut(store);
+    await reset(store);
     expect(store.state.user).toBeNull();
   });

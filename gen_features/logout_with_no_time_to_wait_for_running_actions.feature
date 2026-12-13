@@ -1,24 +1,11 @@
 Feature: LogOut with no time to wait for running actions
 
-  Scenario Outline: logOut does not wait for running actions when actionsThrottle is zero or negative.
-    Given A store with an action that never finishes.
-    When We call logOut with no throttle, and an actionsThrottle of [Actions throttle] ms.
-    Then logOut finishes right away, without waiting for the action.
-    And The store state is the initial-state.
-    Examples: 
-      | Actions throttle |
-      | 0                |
-      | -1               |
+  Scenario: A reset can finish while an earlier action is still running.
+    Given An action that never completes.
+    When The app resets the store.
+    Then The new state is available and the store no longer waits for the old action.
 
-  Scenario: An action can call logOut with an actionsThrottle of zero, and wait for it.
-    Given An action that calls logOut with no throttle and an actionsThrottle of 0 ms, and waits for it.
-    When The action is dispatched, and we wait for it.
-    Then logOut finishes right away, even though the action calling it is still running.
-    And The action finishes (as aborted, since it was dispatched before logOut).
-    And The store state is the initial-state.
-
-  Scenario: logOut still waits for running actions when actionsThrottle is positive, but at most actionsThrottle.
-    Given A store with an action that never finishes.
-    When We call logOut with no throttle, and an actionsThrottle of 100 ms.
-    Then logOut finishes after about 100 ms.
-    And The store state is the initial-state.
+  Scenario: A logout action can await reset without waiting for itself.
+    Given A logout action that returns null immediately after reset.
+    When The caller waits for the logout action.
+    Then The store installs the initial state and marks the logout action as aborted.

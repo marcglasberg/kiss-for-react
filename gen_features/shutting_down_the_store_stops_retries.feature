@@ -19,15 +19,15 @@ Feature: Shutting down the store stops retries
     When The store is shut down, and then the attempt fails.
     Then The action is aborted, without retrying.
 
-  Scenario: An attempt that is running when the store is shut down still changes the state if it succeeds.
+  Scenario: An attempt that is running when the store is shut down cannot change the state even if it succeeds.
     Given An action with "retry = { maxRetries: -1 }", that takes 1000 millis to succeed.
     And It is running an attempt.
     When The store is shut down, and then the attempt succeeds.
-    Then The action completes normally, and changes the state.
+    Then The store ignores the result and the action finishes as aborted.
 
-  Scenario: Turning the store back on does not resume the stopped retries.
+  Scenario: Reset stops retries of earlier actions.
     Given An action with "unlimitedRetryCheckInternet = true", waiting to retry because there is no internet.
-    When The store is shut down, and right away turned back on.
+    When The store resets.
     Then The action is still aborted, and does not retry anymore.
     And New actions can be dispatched, and retry as usual.
 

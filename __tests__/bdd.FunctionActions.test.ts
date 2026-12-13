@@ -36,7 +36,7 @@ Bdd(feature)
     store.dispatchSync(action);
     expect(identity).toBe(Identify);
     expect(action.constructor).not.toBe(Identify);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -67,7 +67,7 @@ Bdd(feature)
       expect(store.isFailed(Fails)).toBe(stage !== 'after');
       expect(errors).toHaveLength(stage === 'after' ? 0 : 1);
       if (stage !== 'after') expect(store.exceptionFor(Fails)?.message).toContain(stage);
-      await store.dispose();
+      await store.shutdown();
     }
   });
 
@@ -92,7 +92,7 @@ Bdd(feature)
     expect(later.isAborted).toBe(true);
     expect(reduced).toBe(0);
     expect(store.state.count).toBe(0);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)
@@ -135,7 +135,7 @@ Bdd(feature)
     // Both creators resolve exactly the same factory identity, even when queried first.
     const sameType = createAction({type:Direct, reduce():null {return null;}});
     expect(sameType.constructor).toBe(first.constructor);
-    store.dispose();
+    store.shutdown();
   });
 
 Bdd(feature)
@@ -157,7 +157,7 @@ Bdd(feature)
     gate.open(); await store.ready(); store.dispatchSync(action);
     expect(action.initialState.count).toBe(10);
     expect(store.state.count).toBe(13);
-    await store.dispose();
+    await store.shutdown();
   });
 
 Bdd(feature)

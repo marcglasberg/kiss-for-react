@@ -124,7 +124,7 @@ Bdd(feature)
       expect({ ticks: work.ticks, state: store.state }).toEqual({ ticks: 0, state: 0 });
     } finally {
       preparation.open();
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -167,7 +167,7 @@ Bdd(feature)
       expect({ ticks: work.ticks, state: store.state }).toEqual({ ticks: 0, state: 10 });
     } finally {
       run.open();
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -202,7 +202,7 @@ Bdd(feature)
       expect({ ticks: work.ticks, state: store.state }).toEqual({ ticks: 1, state: 1 });
     } finally {
       preparation.open();
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -240,7 +240,7 @@ Bdd(feature)
       expect({ ticks: work.ticks, state: store.state }).toEqual({ ticks: 1, state: 1 });
     } finally {
       preparation.open();
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });
@@ -282,7 +282,7 @@ Bdd(feature)
       expect(store.isFailed(PollTicks)).toBe(false);
       expect(store.isFailed(Tick)).toBe(false);
     } finally {
-      await store.dispose();
+      await store.shutdown();
       jest.useRealTimers();
     }
   });

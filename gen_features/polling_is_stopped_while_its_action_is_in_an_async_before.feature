@@ -7,16 +7,14 @@ Feature: Polling is stopped while its action is in an async before
     Then After the action finishes, the polling does not start.
     And The action finishes as aborted.
     Examples: 
-      | Poll                  | How                                            |
-      | Poll.start            | clearInternalActionProps()                     |
-      | Poll.start            | setShutDown(true), and then setShutDown(false) |
-      | Poll.start            | logOut()                                       |
-      | Poll.runNowAndRestart | clearInternalActionProps()                     |
-      | Poll.runNowAndRestart | setShutDown(true), and then setShutDown(false) |
-      | Poll.runNowAndRestart | logOut()                                       |
+      | Poll                  | How        |
+      | Poll.start            | shutdown() |
+      | Poll.start            | reset()    |
+      | Poll.runNowAndRestart | shutdown() |
+      | Poll.runNowAndRestart | reset()    |
 
   Scenario Outline: An action dispatched after all polling was stopped can start polling again.
-    Given All polling was stopped with clearInternalActionProps().
+    Given The store reset.
     When An action that starts polling with [Poll], and whose before() is async, is dispatched.
     Then The polling starts, and ticks.
     Examples: 

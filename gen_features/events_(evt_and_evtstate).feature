@@ -121,11 +121,11 @@ Feature: Events (Evt and EvtState)
     When An action sets the text, so the selector returns the event.
     Then The callback is called once.
 
-  Scenario: After logOut, the spent events of the initial state do not fire.
+  Scenario: After reset, the spent events of the initial state do not fire.
     Given A component that handled an event with useEvent.
     When The store logs out, going back to the initial state, whose events are Evt.spent().
     Then The callback is not called again.
-    And A new event after the logOut fires normally.
+    And A new event after the reset fires normally.
 
   Scenario: useEvent must be used within a StoreProvider.
     Given A component that uses useEvent, rendered without a StoreProvider.
@@ -174,7 +174,7 @@ Feature: Events (Evt and EvtState)
       | false      |
       | true       |
 
-  Scenario Outline: After logOut, an EvtState in the initial state fires unless it was created with EvtState.spent().
+  Scenario Outline: After reset, an EvtState in the initial state fires unless it was created with EvtState.spent().
     Given A store whose initial state has an EvtState, created with EvtState.spent() or with new EvtState().
     And A mounted component that uses useEvent for it, which handled a new EvtState put by an action.
     When The store logs out, going back to the initial state.

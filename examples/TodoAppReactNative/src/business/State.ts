@@ -2,6 +2,7 @@ import { TodoList } from './TodoList';
 import { Filter } from './Filter';
 
 export class State {
+  static readonly typeName = 'State';
 
   readonly todoList: TodoList;
   readonly filter: Filter;

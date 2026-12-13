@@ -188,7 +188,7 @@ Bdd(feature)
     const {store} = createStore();
     const action = new SyncIncrement();
     store.dispatch(action);
-    store.setShutDown(true);
+    await store.shutdown();
 
     // When / Then
     expect(() => dispatchWith(store, method, action)).toThrow(StoreException);

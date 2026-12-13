@@ -13,7 +13,7 @@ import { emptyState, type State } from './state';
  * One store per request: a module-level store would be shared by all the requests the Node
  * process serves, mixing the users' data. It's a server store (`server: true`): the actions
  * that poll, retry or debounce on the client run once here, and start no timers. The store is
- * still disposed at the end, so that its props, pending waits and dependencies leave nothing
+ * shut down at the end, so that its props, pending waits and dependencies leave nothing
  * behind.
  */
 export async function loadInitialState(): Promise<State> {
@@ -22,6 +22,6 @@ export async function loadInitialState(): Promise<State> {
     await store.dispatchAndWait(new LoadItems());
     return store.state;
   } finally {
-    await store.dispose();
+    await store.shutdown();
   }
 }

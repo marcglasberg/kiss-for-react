@@ -37,6 +37,7 @@ import lifecycleMethodCall from './rules/lifecycleMethodCall.js';
 import pollingActionRestartsPolling from './rules/pollingActionRestartsPolling.js';
 import pollingWithCaveat from './rules/pollingWithCaveat.js';
 import missingInitialState from './rules/missingInitialState.js';
+import missingTypeName from './rules/missingTypeName.js';
 import missingStateClass from './rules/missingStateClass.js';
 import missingKeyParams from './rules/missingKeyParams.js';
 import missingSuperInOverride from './rules/missingSuperInOverride.js';
@@ -119,6 +120,7 @@ const rules = {
   'event-not-spent-initially': eventNotSpentInitially,
   'missing-initial-state': missingInitialState,
   'missing-state-class': missingStateClass,
+  'missing-type-name': missingTypeName,
   'route-in-state': routeInState,
   'user-exception-outside-action': userExceptionOutsideAction,
   'user-exception-without-cause': userExceptionWithoutCause,
@@ -155,7 +157,7 @@ const plugin = {
  * The opt-in rules are not in it, including `missing-state-class` and `prefer-function-actions`.
  * Disable `prefer-class-actions` before enabling `prefer-function-actions`.
  * Turn the other opt-in rules on yourself, if you want them:
- * `avoid-abort-dispatch`, `avoid-wrap-reduce`, `missing-key-params`, `missing-initial-state`, `route-in-state`, `error-observer-without-environment`, `action-name-ends-with-action`, `action-name-ends-with-underscore-action`, `action-name-without-action`, `action-file-name-ends-with-action`, `action-file-name-starts-with-action`.
+ * `avoid-abort-dispatch`, `avoid-wrap-reduce`, `missing-key-params`, `missing-type-name`, `missing-initial-state`, `route-in-state`, `error-observer-without-environment`, `action-name-ends-with-action`, `action-name-ends-with-underscore-action`, `action-name-without-action`, `action-file-name-ends-with-action`, `action-file-name-starts-with-action`.
  */
 plugin.configs.recommended = {
   name: 'kiss-for-react/recommended',

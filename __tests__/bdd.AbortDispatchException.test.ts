@@ -278,9 +278,8 @@ Bdd(feature)
     statuses.push(await store.dispatchAndWait(new Mocked()));
     store.mocks.clear();
 
-    store.setShutDown(true);
+    await store.shutdown();
     statuses.push(await store.dispatchAndWait(new Mocked()));
-    store.setShutDown(false);
 
     expect(statuses.length).toBe(6);
     for (const status of statuses) {

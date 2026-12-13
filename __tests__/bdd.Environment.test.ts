@@ -1,3 +1,4 @@
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import React from 'react';
@@ -331,13 +332,13 @@ Bdd(feature)
   });
 
 // ==========================================================================
-// logOut and clearInternalActionProps.
+// Store reset.
 // ==========================================================================
 
 Bdd(feature)
-  .scenario('logOut and clearInternalActionProps keep the environment, the dependencies and the configuration.')
+  .scenario('Reset keeps the environment, the dependencies and the configuration.')
   .given('A store with an environment, disposable dependencies and a disposable configuration.')
-  .when('logOut is called, disposing the props, and clearInternalActionProps is called.')
+  .when('The store resets.')
   .then('The environment, the dependencies and the configuration are the same, and were not disposed.')
   .run(async (_) => {
     const deps = new Disposable();
@@ -348,8 +349,7 @@ Bdd(feature)
       dependencies: () => deps,
     });
 
-    await store.logOut({ initialState: new State('nobody'), throttle: 0, actionsThrottle: 0, disposeProps: true });
-    store.clearInternalActionProps();
+    await store.reset({ initialState: new State('nobody'), resetAction: new NoOpResetAction() });
 
     expect(store.environment).toBe(Environment.production);
     expect(store.configuration).toBe(config);
@@ -378,7 +378,7 @@ Bdd(feature)
     });
     store.setProp('socket', new Disposable('prop', log));
 
-    await store.dispose();
+    await store.shutdown();
 
     expect(log).toEqual(['prop', 'dependencies', 'configuration']);
     expect(store.dependencies).toBe(deps);
@@ -403,7 +403,7 @@ Bdd(feature)
     const config = create();
     const store = newStore({ configuration: () => config, dependencies: () => deps });
 
-    await store.dispose();
+    await store.shutdown();
 
     expect(deps.disposed).toBe(1);
     expect(config.disposed).toBe(1);
@@ -428,14 +428,14 @@ Bdd(feature)
       errorObserver: ({ error }) => { observed.push(error); return error; },
     });
 
-    await expect(store.dispose()).resolves.toBeUndefined();
+    await expect(store.shutdown()).resolves.toBeUndefined();
 
     expect(observed).toEqual([]);
     expect(store.dependencies).toBe(deps);
     expect(store.configuration).toBe(config);
 
     // Also for a store without them.
-    await expect(newStore().dispose()).resolves.toBeUndefined();
+    await expect(newStore().shutdown()).resolves.toBeUndefined();
   });
 
 Bdd(feature)
@@ -462,7 +462,7 @@ Bdd(feature)
       errorObserver: (params) => { observed.push(params); return null; },
     });
 
-    await expect(store.dispose()).resolves.toBeUndefined();
+    await expect(store.shutdown()).resolves.toBeUndefined();
 
     expect(observed.length).toBe(1);
     expect(observed[0].error).toBe(error);
@@ -480,8 +480,8 @@ Bdd(feature)
     const config = new Disposable();
     const store = newStore({ configuration: () => config, dependencies: () => deps });
 
-    await store.dispose();
-    await store.dispose();
+    await store.shutdown();
+    await store.shutdown();
 
     expect(deps.disposed).toBe(1);
     expect(config.disposed).toBe(1);

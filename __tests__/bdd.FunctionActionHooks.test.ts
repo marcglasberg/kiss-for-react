@@ -52,5 +52,5 @@ Bdd(feature)
     await act(async () => { clear([Load], { scopeKey: 'A' }); });
     expect(renderer.root.findByType('p').children).toEqual(['false:false:']);
     expect(calls).toBe(1);
-    await act(async () => renderer.unmount()); await store.dispose();
+    await act(async () => renderer.unmount()); await store.shutdown();
   });

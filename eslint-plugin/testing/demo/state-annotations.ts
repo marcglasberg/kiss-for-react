@@ -1,14 +1,16 @@
+/* eslint-disable kiss-for-react/missing-type-name */
 /* eslint-disable kiss-for-react/missing-state-class */
 
 // Optional annotations make state classes visible to readers, AI agents, and tools.
-// Enable missing-state-class to require an annotation on every detected state class.
 import { stateClass } from 'kiss-for-react';
 
 // kiss-for-react/missing-state-class
 // User is nested state and needs its own @stateClass annotation.
+// kiss-for-react/missing-type-name
+// ClassPersistor also needs a stable typeName on User.
 export class User {}
 
-@stateClass
+@stateClass('AnnotatedState')
 export class AnnotatedState {
   constructor(readonly user: User) {}
 }

@@ -1,6 +1,8 @@
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { KissAction, OptimisticCommand, Poll, Store, UserException } from '../src';
+import { Deferred } from './fixtures/deferred';
+import { NoOpResetAction } from './fixtures/NoOpResetAction';
 import { delayMillis } from '../src/utils';
 
 reporter(new FeatureFileReporter());
@@ -29,18 +31,10 @@ class LoadFresh extends KissAction<State> {
   }
 }
 
-// Clears the internal action props, and resets the count, like a logout would.
-class Logout extends KissAction<State> {
-  reduce() {
-    this.store.clearInternalActionProps();
-    return new State(0);
-  }
-}
-
 Bdd(feature)
-  .scenario('After clearing the internal action props, fresh actions run again.')
+  .scenario('After a reset, fresh actions run again.')
   .given('An action with fresh, that was dispatched, and whose data is still fresh.')
-  .when('A logout action calls clearInternalActionProps.')
+  .when('The store resets.')
   .and('The action with fresh is dispatched again.')
   .then('It runs again, even though its fresh period has not ended.')
   .run(async (_) => {
@@ -51,7 +45,7 @@ Bdd(feature)
     store.dispatch(new LoadFresh(10, log)); // Aborted, since it's still fresh.
     expect(log).toEqual(['load 1']);
 
-    store.dispatch(new Logout());
+    await store.reset({ initialState: new State(0), resetAction: new NoOpResetAction() });
     expect(store.state.count).toBe(0);
 
     store.dispatch(new LoadFresh(100, log));
@@ -60,9 +54,9 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('After clearing the internal action props, throttled actions run again.')
+  .scenario('After a reset, throttled actions run again.')
   .given('An action with throttle, that was dispatched, and whose throttle period has not ended.')
-  .when('clearInternalActionProps is called.')
+  .when('The store resets.')
   .and('The action with throttle is dispatched again.')
   .then('It runs again.')
   .run(async (_) => {
@@ -84,16 +78,16 @@ Bdd(feature)
     store.dispatch(new LoadThrottled(log)); // Aborted, since it's throttled.
     expect(log).toEqual(['load']);
 
-    store.clearInternalActionProps();
+    await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
     store.dispatch(new LoadThrottled(log));
     expect(log).toEqual(['load', 'load']);
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props stops the debounced actions that are waiting.')
+  .scenario('Shutting down the store stops the debounced actions that are waiting.')
   .given('An action with debounce, that was dispatched, and is waiting for its debounce period.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .then('The action finishes right away, without running its reducer.')
   .and('It does not fail.')
   .run(async (_) => {
@@ -115,19 +109,19 @@ Bdd(feature)
     await delayMillis(10);
     expect(store.isWaiting(SearchText)).toBe(true);
 
-    store.clearInternalActionProps();
+    await store.shutdown();
 
     const status = await promise;
-    expect(status.isCompletedOk).toBe(true);
+    expect(status.isDispatchAborted).toBe(true);
     expect(store.isWaiting(SearchText)).toBe(false);
     expect(log).toEqual([]);
     expect(store.state.count).toBe(0);
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props stops all polling.')
+  .scenario('Shutting down the store stops all polling.')
   .given('An action that is polling.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .then('No more polling ticks are dispatched.')
   .run(async (_) => {
     class Count extends KissAction<State> {
@@ -148,7 +142,7 @@ Bdd(feature)
     await delayMillis(100);
     expect(store.state.count).toBeGreaterThan(1);
 
-    store.clearInternalActionProps();
+    await store.shutdown();
     const count = store.state.count;
 
     await delayMillis(100);
@@ -156,21 +150,23 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props discards the actions waiting in sequential queues.')
+  .scenario('Shutting down the store discards the actions waiting in sequential queues.')
   .given('A sequential action that is running, and two sequential actions waiting behind it.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .then('The waiting actions are discarded, without running.')
-  .and('The running action keeps running, and changes the state when it finishes.')
-  .and('A sequential action dispatched after that runs right away, without waiting for the running action.')
+  .and('The running action cannot apply its result, and new actions are ignored.')
   .run(async (_) => {
+    const started = new Deferred();
+    const finish = new Deferred();
     class Add extends KissAction<State> {
       sequential = true;
 
-      constructor(readonly value: number, readonly trace: string[], readonly millis = 10) { super(); }
+      constructor(readonly value: number, readonly trace: string[]) { super(); }
 
       async reduce() {
         this.trace.push(`start ${this.value}`);
-        await delayMillis(this.millis);
+        started.resolve();
+        await finish.promise;
         this.trace.push(`end ${this.value}`);
         return (state: State) => new State(state.count + this.value);
       }
@@ -179,14 +175,15 @@ Bdd(feature)
     const log: string[] = [];
     const store = new Store<State>({ initialState: new State(0), logger: logger });
 
-    const running = new Add(1, log, 100);
+    const running = new Add(1, log);
     const waiting1 = new Add(10, log);
     const waiting2 = new Add(100, log);
-    store.dispatch(running);
+    const first = store.dispatchAndWait(running);
+    await started.promise;
     const promise1 = store.dispatchAndWait(waiting1);
     const promise2 = store.dispatchAndWait(waiting2);
 
-    store.clearInternalActionProps();
+    await store.shutdown();
 
     const status1 = await promise1;
     const status2 = await promise2;
@@ -195,20 +192,18 @@ Bdd(feature)
     expect(waiting1.wasDiscardedFromSequentialQueue).toBe(true);
     expect(waiting2.wasDiscardedFromSequentialQueue).toBe(true);
 
-    // Dispatched after clearing, so it doesn't wait for the running action.
-    await store.dispatchAndWait(new Add(1000, log));
-    expect(running.status.isCompletedOk).toBe(false);
-
-    await store.waitAllActions([]);
-    expect(running.status.isCompletedOk).toBe(true);
-    expect(log).toEqual(['start 1', 'start 1000', 'end 1000', 'end 1']);
-    expect(store.state.count).toBe(1001);
+    const late = await store.dispatchAndWait(new Add(1000, log));
+    expect(late.isDispatched).toBe(false);
+    finish.resolve();
+    expect((await first).isDispatchAborted).toBe(true);
+    expect(log).toEqual(['start 1', 'end 1']);
+    expect(store.state.count).toBe(0);
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props does not affect running nonReentrant actions.')
+  .scenario('Shutdown invalidates a running nonReentrant action.')
   .given('A nonReentrant action that is running.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .and('The same action is dispatched again, while the first is still running.')
   .then('The second dispatch is still aborted.')
   .run(async (_) => {
@@ -227,38 +222,19 @@ Bdd(feature)
     const log: string[] = [];
     const store = new Store<State>({ initialState: new State(0), logger: logger });
 
-    store.dispatch(new Save(log));
-    store.clearInternalActionProps();
+    const first = store.dispatchAndWait(new Save(log));
+    await store.shutdown();
     store.dispatch(new Save(log));
 
-    await store.waitAllActions([]);
+    expect((await first).isDispatchAborted).toBe(true);
     expect(log).toEqual(['save']);
   });
 
 Bdd(feature)
-  .scenario('Shutting down the store clears the internal action props.')
-  .given('An action with fresh, that was dispatched, and whose data is still fresh.')
-  .when('The store is shut down, and then turned back on.')
-  .and('The action with fresh is dispatched again.')
-  .then('It runs again, even though its fresh period has not ended.')
-  .run(async (_) => {
-    const log: string[] = [];
-    const store = new Store<State>({ initialState: new State(0), logger: logger });
-
-    store.dispatch(new LoadFresh(1, log));
-
-    store.setShutDown(true);
-    store.setShutDown(false);
-
-    store.dispatch(new LoadFresh(10, log));
-    expect(log).toEqual(['load 1', 'load 10']);
-  });
-
-Bdd(feature)
-  .scenario('Clearing the internal action props aborts an action that is waiting to retry.')
+  .scenario('Shutting down the store aborts an action that is waiting to retry.')
   .given('An action that keeps retrying, with {Feature}.')
   .and('It is waiting to retry, because {Reason}.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .then('The action stops retrying right away, without waiting for the retry delay.')
   .and('It is aborted: it does not count as failed, and its dispatchAndWait resolves.')
   .and('It is no longer in progress.')
@@ -278,7 +254,7 @@ Bdd(feature)
       expect(store.isWaiting(LoadValue)).toBe(true);
       const runs = action.runs;
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       const status = await promise;
 
       expect(status.isDispatchAborted).toBe(true);
@@ -294,10 +270,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An attempt that is running when the internal action props are cleared is not retried if it fails.')
+  .scenario('An attempt that is running when the store shuts down is not retried if it fails.')
   .given('An action with "retry = { maxRetries: -1 }", that fails after 1000 millis.')
   .and('It is running an attempt.')
-  .when('clearInternalActionProps is called, and then the attempt fails.')
+  .when('The store shuts down, and then the attempt fails.')
   .then('The action is aborted, without retrying.')
   .run(async (_) => {
     jest.useFakeTimers();
@@ -310,7 +286,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(500);
       expect(action.runs).toBe(1);
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       const status = await promise;
 
@@ -322,10 +298,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('The last attempt, if running when the internal action props are cleared, is aborted if it fails.')
+  .scenario('The last attempt, if running when the store shuts down, is aborted if it fails.')
   .given('An action with "retry = { initialDelay: 100, maxRetries: {Max retries} }", whose attempts fail after 1000 millis.')
   .and('It is running its last attempt.')
-  .when('clearInternalActionProps is called, and then the attempt fails.')
+  .when('The store shuts down, and then the attempt fails.')
   .then('The action is aborted: it does not count as failed, and its dispatchAndWait resolves.')
   .example(val('Max retries', 0))
   .example(val('Max retries', 1))
@@ -344,7 +320,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(maxRetries * 1100 + 500);
       expect(action.runs).toBe(maxRetries + 1);
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       expect(action.status.isCompleted).toBe(true);
       expect(action.status.isDispatchAborted).toBe(true);
@@ -356,11 +332,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An attempt that is running when the internal action props are cleared still changes the state if it succeeds.')
+  .scenario('An attempt that is running when the store shuts down cannot change the state even if it succeeds.')
   .given('An action with "retry = { maxRetries: -1 }", that takes 1000 millis to succeed.')
   .and('It is running an attempt.')
-  .when('clearInternalActionProps is called, and then the attempt succeeds.')
-  .then('The action completes normally, and changes the state.')
+  .when('The store shuts down, and then the attempt succeeds.')
+  .then('The store ignores the result and the action finishes as aborted.')
   .run(async (_) => {
     jest.useFakeTimers();
     try {
@@ -370,22 +346,22 @@ Bdd(feature)
       const promise = store.dispatchAndWait(action);
 
       await jest.advanceTimersByTimeAsync(500);
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       const status = await promise;
 
-      expect(status.isCompletedOk).toBe(true);
-      expect(store.state.value).toBe(1);
+      expect(status.isDispatchAborted).toBe(true);
+      expect(store.state.value).toBe(0);
     } finally {
       jest.useRealTimers();
     }
   });
 
 Bdd(feature)
-  .scenario('After clearing the internal action props, an action that was blocked by a retrying action runs, and retries as usual.')
+  .scenario('After a reset, an action that was blocked by a retrying action runs, and retries as usual.')
   .given('An action with "unlimitedRetryCheckInternet = true", waiting to retry because there is no internet.')
   .and('While it retries, another dispatch of the same action is aborted, since it is non-reentrant.')
-  .when('clearInternalActionProps is called.')
+  .when('The store resets.')
   .and('The same action is dispatched again.')
   .then('The new action runs, and retries as usual until there is internet.')
   .and('The old action does not run anymore.')
@@ -403,7 +379,7 @@ Bdd(feature)
       blocked.unlimitedRetryCheckInternet = true;
       expect((await store.dispatchAndWait(blocked)).isDispatched).toBe(false);
 
-      store.clearInternalActionProps();
+      await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
       expect((await oldPromise).isDispatchAborted).toBe(true);
 
       const newAction = new LoadValue({ failures: 0, env });
@@ -423,10 +399,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Clearing the internal action props aborts an optimistic command that is waiting to retry.')
+  .scenario('Shutting down the store aborts an optimistic command that is waiting to retry.')
   .given('An optimistic command with "retry = { initialDelay: 1000, maxRetries: 3 }".')
   .and('Its server call failed, and it is waiting to retry.')
-  .when('clearInternalActionProps is called.')
+  .when('The store shuts down.')
   .then('The command stops retrying right away, without waiting for the retry delay.')
   .and('It is aborted: it does not count as failed, and its dispatchAndWait resolves.')
   .and('It does not roll back the optimistic value, and does not reload.')
@@ -443,7 +419,7 @@ Bdd(feature)
       expect(action.calls).toBe(1);
       expect(store.isWaiting(SaveNumber)).toBe(true);
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(0);
       expect(action.status.isCompleted).toBe(true);
       const status = await promise;
@@ -463,10 +439,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An optimistic command whose server call is running when the internal action props are cleared is not retried if it fails.')
+  .scenario('An optimistic command whose server call is running when the store shuts down is not retried if it fails.')
   .given('An optimistic command with "retry = { initialDelay: 1000, maxRetries: 3 }".')
   .and('Its server call is running, and will fail after 1000 millis.')
-  .when('clearInternalActionProps is called, and then the server call fails.')
+  .when('The store shuts down, and then the server call fails.')
   .then('The command is aborted, without retrying.')
   .and('It does not roll back the optimistic value, and does not reload.')
   .run(async (_) => {
@@ -480,7 +456,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(500);
       expect(action.calls).toBe(1);
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       expect(action.status.isCompleted).toBe(true);
       const status = await promise;
@@ -498,11 +474,11 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An optimistic command whose server call is running when the internal action props are cleared still applies the server response if it succeeds.')
+  .scenario('An optimistic command whose server call is running when the store shuts down ignores a successful server response.')
   .given('An optimistic command with "retry = { initialDelay: 1000, maxRetries: 3 }".')
   .and('Its server call is running, and will succeed after 1000 millis, with a response.')
-  .when('clearInternalActionProps is called, and then the server call succeeds.')
-  .then('The command completes normally, and applies the server response.')
+  .when('The store shuts down, and then the server call succeeds.')
+  .then('The optimistic value stays in memory and the command finishes as aborted.')
   .run(async (_) => {
     jest.useFakeTimers();
     try {
@@ -511,12 +487,12 @@ Bdd(feature)
       const promise = store.dispatchAndWait(action);
 
       await jest.advanceTimersByTimeAsync(500);
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       const status = await promise;
 
-      expect(status.isCompletedOk).toBe(true);
-      expect(store.state).toBe(2);
+      expect(status.isDispatchAborted).toBe(true);
+      expect(store.state).toBe(1);
       expect(action.calls).toBe(1);
     } finally {
       jest.useRealTimers();
@@ -524,10 +500,10 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An optimistic command whose last server call is running when the internal action props are cleared is aborted if it fails.')
+  .scenario('An optimistic command whose last server call is running when the store shuts down is aborted if it fails.')
   .given('An optimistic command with "retry = { initialDelay: 1000, maxRetries: {Max retries} }".')
   .and('Its last server call is running, and will fail after 1000 millis.')
-  .when('clearInternalActionProps is called, and then the server call fails.')
+  .when('The store shuts down, and then the server call fails.')
   .then('The command is aborted: it does not count as failed.')
   .and('It does not roll back the optimistic value, and does not reload.')
   .example(val('Max retries', 0))
@@ -547,7 +523,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(maxRetries * 2000 + 500);
       expect(action.calls).toBe(maxRetries + 1);
 
-      store.clearInternalActionProps();
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(500);
       expect(action.status.isCompleted).toBe(true);
       expect(action.status.isDispatchAborted).toBe(true);
@@ -576,7 +552,7 @@ Bdd(feature)
       await jest.advanceTimersByTimeAsync(100);
       expect(action.calls).toBe(1);
 
-      store.setShutDown(true);
+      await store.shutdown();
       await jest.advanceTimersByTimeAsync(0);
       expect(action.status.isCompleted).toBe(true);
       expect((await promise).isDispatchAborted).toBe(true);
@@ -590,9 +566,9 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An optimistic command dispatched after the internal action props were cleared retries as usual.')
+  .scenario('An optimistic command dispatched after a reset retries as usual.')
   .given('An optimistic command with "retry = { initialDelay: 1000, maxRetries: 3 }", waiting to retry.')
-  .and('clearInternalActionProps was called, which aborted it.')
+  .and('The store reset, which aborted it.')
   .when('The same command is dispatched again, and its server call always fails.')
   .then('The new command is not aborted, since the old one released its key.')
   .and('It retries 3 times, and then fails, rolling back the optimistic value.')
@@ -605,7 +581,7 @@ Bdd(feature)
       const oldPromise = store.dispatchAndWait(oldAction);
       await jest.advanceTimersByTimeAsync(100);
 
-      store.clearInternalActionProps();
+      await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
       expect((await oldPromise).isDispatchAborted).toBe(true);
 
       const newAction = new SaveNumber({ sendMillis: 10, fails: true });
@@ -624,8 +600,8 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('An action dispatched after the internal action props were cleared still fails normally on its last attempt.')
-  .given('clearInternalActionProps was called.')
+  .scenario('An action dispatched after a reset still fails normally on its last attempt.')
+  .given('The store reset.')
   .and('Then, an action with "retry = { initialDelay: 100, maxRetries: 1 }", whose attempts always fail, is dispatched.')
   .when('Its last attempt fails.')
   .then('The action fails, and is not aborted.')
@@ -634,7 +610,7 @@ Bdd(feature)
     try {
       const store = new Store<RetryState>({ initialState: new RetryState(0), logger: logger });
       store.isFailed(LoadValue); // So that the store keeps track of this failed action.
-      store.clearInternalActionProps();
+      await store.reset({ initialState: store.state, resetAction: new NoOpResetAction() });
 
       const action = new LoadValue({ failures: Infinity, reduceMillis: 1000 });
       action.retry = { initialDelay: 100, maxRetries: 1 };

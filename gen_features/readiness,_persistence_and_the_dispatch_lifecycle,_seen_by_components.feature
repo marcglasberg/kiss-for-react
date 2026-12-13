@@ -78,11 +78,11 @@ Feature: Readiness, persistence and the dispatch lifecycle, seen by components
     Then The early dispatch throws a StoreException, and the state is unchanged.
     And The restored state is shown, but not persisted again, and the initial state was not saved.
 
-  Scenario Outline: Mounted components see the state reset by logOut.
+  Scenario Outline: Mounted components see the state reset by reset.
     Given A store [Persistor], with a mounted component that shows the state, after some actions changed it.
-    When logOut is called with a new initial state.
-    Then The component shows the new initial state.
-    And With a persistor, the saved state is deleted and the new initial state is persisted; a failure to delete is still thrown.
+    When reset is called with a new initial state.
+    Then On success the component shows the new initial state and the persistor saves it.
+    And If deleting the saved state fails, reset rejects and the component keeps showing the previous state.
     Examples: 
       | Persistor                             |
       | without a persistor                   |

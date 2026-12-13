@@ -83,6 +83,6 @@ Feature: Persistor
 
   Scenario: Logging out while the persisted state is still being read throws, and changes nothing.
     Given A store whose persisted state is still being read.
-    When logOut is called before the read finishes.
-    Then logOut throws a StoreException.
+    When reset is called before the read finishes.
+    Then reset throws a StoreException.
     And After the read finishes, the store has the state that was read, and it is still persisted.

@@ -9,43 +9,31 @@ Feature: ClassPersistor class names
   Scenario: Two classes with the same minified name are read back as the right classes, when both have a typeName.
     Given Two different state classes, both named "e", as a minifier would name them.
     And Each one has its own typeName.
-    And Class names are being minified.
     When The state is saved by the ClassPersistor, and then read back.
     Then Each object is read back as an instance of its own class.
 
-  Scenario: The ClassPersistor throws when class names are minified and a class has no typeName.
-    Given Class names are being minified.
-    And A state class with no typeName.
-    When The ClassPersistor is created.
-    Then It throws a StoreException that names the problem.
-
-  Scenario Outline: The ClassPersistor throws when a class name looks minified.
-    Given A state class with no typeName, named <Name>, as a minifier would name it.
-    When The ClassPersistor is created.
-    Then It throws a StoreException that names the problem.
-    Examples: 
-      | Name |
-      | e    |
-      | ab   |
-      | _e   |
-      | $e   |
-
-  Scenario Outline: A class whose name starts with a lowercase letter is accepted, when class names are not minified.
-    Given A state class with no typeName, named <Name>.
-    And Class names are not being minified.
-    When The ClassPersistor is created.
-    And The state is saved by the ClassPersistor, and then read back.
-    Then Creating the ClassPersistor does not throw.
-    And The state read back is an instance of the same class, with the same fields.
+  Scenario Outline: ClassPersistor rejects a missing typeName in every build.
+    Given A class named <Name> with no typeName.
+    When The app creates a ClassPersistor.
+    Then A StoreException identifies the class and explains how to add typeName.
     Examples: 
       | Name     |
+      | TodoItem |
       | myState  |
-      | todoItem |
-      | abc      |
+      | e        |
+
+  Scenario: A reserved typeName cannot be used for a custom class.
+    Given A class whose typeName starts with @.
+    When The app creates a ClassPersistor.
+    Then The persistor reports the invalid name before saving anything.
+
+  Scenario: Kiss can persist paged data without the app naming the Pages class.
+    Given A state containing Pages.
+    When The app saves and restores the state.
+    Then The saved data keeps the Pages type.
 
   Scenario Outline: A built-in class may be listed, also when class names are minified.
-    Given Class names are being minified.
-    And The listed classes are a state class with a typeName, and the built-in <Builtin>.
+    Given The listed classes are a state class with a typeName, and the built-in <Builtin>.
     When The ClassPersistor is created.
     And A state with a <Builtin> is saved by the ClassPersistor, and then read back.
     Then Creating the ClassPersistor does not throw.
@@ -58,15 +46,14 @@ Feature: ClassPersistor class names
   Scenario: A subclass does not inherit the typeName of its parent class.
     Given A state class with a typeName.
     And A subclass of it with no typeName of its own.
-    And Class names are being minified.
     When The ClassPersistor is created with both classes.
     Then It throws a StoreException, because the subclass has no typeName.
 
   Scenario: A subclass without a typeName is saved under its own class name.
     Given A state class with a typeName.
     And A subclass of it with no typeName of its own.
-    When A subclass object is saved by the ClassPersistor, and then read back.
-    Then It is read back as an instance of the subclass, not of the parent class.
+    When The app uses Serializer directly.
+    Then The serializer restores the subclass using its JavaScript name.
 
   Scenario: The ClassPersistor throws when two classes are saved under the same name.
     Given Two different state classes that end up with the same name.
@@ -83,7 +70,27 @@ Feature: ClassPersistor class names
     When The ClassPersistor is created.
     Then It throws a StoreException.
 
-  Scenario: Class names are not minified when the tests run.
-    Given The library is not minified.
-    When The ClassPersistor checks if class names are minified.
-    Then It finds they are not.
+  Scenario: A nested class missing from the list cannot be saved under an unstable name.
+    Given A state containing an unlisted class without a typeName.
+    When The app saves the state.
+    Then The save fails before overwriting existing data.
+
+  Scenario: A class can switch between a static name and a named decorator without losing saved data.
+    Given A nested item saved with a static name and a replacement class with the same decorator name.
+    When The new class reads the saved item and saves it again.
+    Then Both versions restore the right class and the same value.
+
+  Scenario: The saved names must be unique across decorators and static fields.
+    Given Two classes that specify the same saved name in different ways.
+    When The app creates a ClassPersistor with both classes.
+    Then A StoreException identifies the duplicate name.
+
+  Scenario: A named decorator supplies a name without registering the class.
+    Given A class with a saved name different from its JavaScript name.
+    When Serializer reads its data without and then with the class.
+    Then The saved name is stable and the class must still be supplied or registered.
+
+  Scenario: Each subclass needs its own saved name even if the parent has a named decorator.
+    Given A parent with a named decorator, a bare subclass and a named subclass.
+    When ClassPersistor checks the classes.
+    Then The bare subclass has no saved name and the named subclass can be restored.
