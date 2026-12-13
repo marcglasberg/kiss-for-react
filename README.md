@@ -1075,6 +1075,14 @@ class State {
   }
 }
 
+export class SelectItemAction extends KissAction<State> {
+  constructor(readonly id: number) { super(); }
+
+  reduce() {
+    return this.state.selectItem(this.id);
+  }
+}
+
 test('Selecting an item', async () => {
 
   const store = createStore<State>({
@@ -1157,38 +1165,6 @@ errorObserver: ({ error, action }) => {
 ```
 
 [Learn more](https://kissforreact.org/react/advanced-actions/errors-thrown-by-actions#error-observer)
-
-&nbsp;
-
-## Advanced action configuration
-
-Shared state logic can live in state methods. Class actions can call these methods
-and coordinate asynchronous work.
-
-```tsx
-class State {
-  constructor(
-    public readonly items: readonly Item[],
-    public readonly selectedItem: number,
-  ) {}
-
-  selectItem(id: number) {
-    const item = this.items.find(item => item.id === id);
-    if (item === undefined) throw new UserException('Item not found');
-    return new State(this.items, item.id);
-  }
-}
-
-export class SelectItemAction extends KissAction<State> {
-  constructor(readonly id: number) { super(); }
-
-  reduce() {
-    return this.state.selectItem(this.id);
-  }
-}
-```
-
-[Learn more](https://kissforreact.org/react/basics/actions-and-reducers)
 
 &nbsp;
 
