@@ -1782,13 +1782,15 @@ checks the actual names, including duplicates, when you create it.
 
 ### missing-state-class
 
-This rule warns when a state class has no Kiss decorator. It accepts both
-`@stateClass` and `@stateClass('User')`. The named form also satisfies
+This rule warns when a state class lacks the Kiss decorator or when a class
+outside the state has it. It accepts both `@stateClass` and `@stateClass('User')`.
+The named form also satisfies
 [`missing-type-name`](#missing-type-name). A static field alone supplies a
 saved name but leaves the class without a decorator.
 
-The rule is **off by default**. Kiss still detects state classes automatically.
-With either decorator, Kiss can check a class before a store uses it.
+The rule is **off by default**. It starts with the state types of stores and
+actions and follows their fields and base classes. A decorator alone cannot
+make a service or its fields part of that state.
 
 ```ts
 import { createStore, stateClass } from 'kiss-for-react';
@@ -1802,10 +1804,14 @@ class State {
   constructor(public readonly user: User) {}
 }
 
+@stateClass('ApiClient')
+class ApiClient {}                   // Warning: ApiClient is outside the state
+
 createStore({ initialState: new State(new User('Mary')) });
 ```
 
-Add `@stateClass` above `class User` to resolve the warning. Each detected state class needs
+Add `@stateClass` above `class User` and remove `@stateClass('ApiClient')` from
+`class ApiClient`. Each detected state class needs
 its own annotation, including nested classes and base classes. An annotation on a base class
 does not satisfy the rule for a subclass. Imports with aliases, such as
 `import { stateClass as state } from 'kiss-for-react'` and `@state`, are accepted, as are
@@ -1828,9 +1834,13 @@ export default defineConfig(
 
 With [type information](#type-information), the plugin follows the store and action state
 types, nested field types, collections, unions, and base classes across the TypeScript
-project. Without type information, detection is limited to classes declared in the linted
-file. Classes from dependencies are not checked. Interfaces and plain object state do not
-need class annotations.
+project. Without type information, the rule can only see the current file. Enable
+type information if a store or action in another file uses the class.
+
+If the rule cannot identify any store or action state, it accepts annotated
+classes and still checks their nested classes for missing annotations. This lets
+you check a model before you create the store. Classes from dependencies are
+excluded. Interfaces and plain objects need no class annotations.
 
 #### Configuring decorators
 

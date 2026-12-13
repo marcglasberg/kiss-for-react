@@ -1,7 +1,7 @@
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { classDeclarationOf } from './actions.js';
-import { KISS_PACKAGE, kissImportName, memberName, TypeInfo, unwrap, walk } from './utils.js';
+import { isAnyOrUnknown, KISS_PACKAGE, kissImportName, memberName, TypeInfo, unwrap, walk } from './utils.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
 export type ClassNode = TSESTree.ClassDeclaration | TSESTree.ClassExpression;
@@ -138,12 +138,32 @@ export function classNameOf(classNode: ClassNode): string {
  * With type information, the whole program is searched (once per program). Without it, only
  * the linted file is searched, and only classes declared in it are found.
  */
-export function isStateClass(classNode: ClassNode, context: Context, typeInfo: TypeInfo | null): boolean {
+export function isStateClass(
+  classNode: ClassNode, context: Context, typeInfo: TypeInfo | null,
+  source: 'classes' | 'classesForAnnotation' = 'classes',
+): boolean {
   if (typeInfo) {
     const symbol = classSymbolOf(classNode, typeInfo);
-    return !!symbol && programStateClasses(typeInfo).classes.has(symbol);
+    return !!symbol && programStateClasses(typeInfo)[source].has(symbol);
   }
-  return fileStateClasses(context).has(classNode);
+  return fileStateClasses(context)[source].has(classNode);
+}
+
+interface StateClasses<T> {
+  /** All state classes, including classes declared as state by the decorator. */
+  classes: Set<T>;
+  /** Only classes reached from stores or actions, unless no state is known yet. */
+  classesForAnnotation: Set<T>;
+}
+
+// A decorator must not justify itself or require annotations on unrelated fields.
+// Until a store or action identifies the state, keep checking annotated models as before.
+function includeDecoratedClasses<T, D>(
+  classes: Set<T>, hasState: boolean, decorated: D[], collect: (root: D) => void,
+): StateClasses<T> {
+  const classesForAnnotation = hasState && decorated.length ? new Set(classes) : classes;
+  decorated.forEach(collect);
+  return {classes, classesForAnnotation};
 }
 
 /** The symbol of a class node, with type information. */
@@ -156,9 +176,7 @@ export function classSymbolOf(classNode: ClassNode, typeInfo: TypeInfo): ts.Symb
 // ----------------------------------------------------------------------------------------------
 // With type information.
 
-export interface ProgramInfo {
-  /** The symbols of the state classes. */
-  classes: Set<ts.Symbol>;
+export interface ProgramInfo extends StateClasses<ts.Symbol> {
   /** True if the file is the user's source: not a `.d.ts`, not in `node_modules`, not Kiss itself. */
   isUserFile(sourceFile: ts.SourceFile): boolean;
   /** True if the symbol is declared in the user's source. */
@@ -205,6 +223,8 @@ function computeProgramInfo(program: ts.Program, checker: ts.TypeChecker): Progr
     !!symbol.declarations?.some((declaration) => isUserFile(declaration.getSourceFile()));
 
   const classes = new Set<ts.Symbol>();
+  const decorated: ts.Type[] = [];
+  let hasState = false;
   const seen = new Set<ts.Type>();
 
   const collectProperties = (type: ts.Type) => {
@@ -247,14 +267,17 @@ function computeProgramInfo(program: ts.Program, checker: ts.TypeChecker): Progr
       if ('members' in node && hasStateClassTs(node as ts.ClassLikeDeclaration, checker, kissDirs)) {
         const name = (node as ts.ClassLikeDeclaration).name;
         const symbol = name ? checker.getSymbolAtLocation(name) : undefined;
-        if (symbol) collect(checker.getDeclaredTypeOfSymbol(symbol));
+        if (symbol) decorated.push(checker.getDeclaredTypeOfSymbol(symbol));
       }
       const stateType = stateTypeOfCandidate(node, checker);
-      if (stateType) collect(stateType);
+      if (stateType) {
+        if (!stateType.isTypeParameter() && !isAnyOrUnknown(stateType)) hasState = true;
+        collect(stateType);
+      }
     }
   }
 
-  return {classes, isUserFile, isUserSymbol};
+  return {...includeDecoratedClasses(classes, hasState, decorated, collect), isUserFile, isUserSymbol};
 }
 
 // Classes with an `extends` clause, `new Store(...)`, `createStore(...)`, and `Store<X>` types.
@@ -331,9 +354,9 @@ export function userClassSymbolOfType(type: ts.Type, typeInfo: TypeInfo): ts.Sym
 // ----------------------------------------------------------------------------------------------
 // Without type information: only the linted file.
 
-const fileCache = new WeakMap<TSESTree.Program, Set<ClassNode>>();
+const fileCache = new WeakMap<TSESTree.Program, StateClasses<ClassNode>>();
 
-function fileStateClasses(context: Context): Set<ClassNode> {
+function fileStateClasses(context: Context): StateClasses<ClassNode> {
   const ast = context.sourceCode.ast;
   let classes = fileCache.get(ast);
   if (!classes) {
@@ -343,8 +366,10 @@ function fileStateClasses(context: Context): Set<ClassNode> {
   return classes;
 }
 
-function computeFileStateClasses(context: Context): Set<ClassNode> {
+function computeFileStateClasses(context: Context): StateClasses<ClassNode> {
   const classes = new Set<ClassNode>();
+  const decorated: ClassNode[] = [];
+  let hasState = false;
 
   const addClass = (classNode: ClassNode | null) => {
     if (!classNode || classes.has(classNode)) return;
@@ -366,37 +391,63 @@ function computeFileStateClasses(context: Context): Set<ClassNode> {
     }, true);
   };
 
-  // `new State(...)`, `State.initialState` or `State.initialState()`.
-  const addClassOfValue = (value: TSESTree.Node) => {
+  // Follow values stored in object and array literals, without looking inside calls or methods.
+  // Return whether the value is known, even when it contains no classes.
+  const addClassOfValue = (raw: TSESTree.Node): boolean => {
+    const value = unwrap(raw);
+    if (value.type === AST_NODE_TYPES.Literal) return true;
+    if (value.type === AST_NODE_TYPES.ObjectExpression) {
+      let known = true;
+      for (const property of value.properties) {
+        if (property.type !== AST_NODE_TYPES.Property || !addClassOfValue(property.value)) known = false;
+      }
+      return known;
+    }
+    if (value.type === AST_NODE_TYPES.ArrayExpression) {
+      let known = true;
+      for (const element of value.elements) {
+        if (element && !addClassOfValue(element)) known = false;
+      }
+      return known;
+    }
     const identifier = classIdentifierOfValue(value);
-    if (identifier) addClass(classDeclarationOf(identifier, context));
+    const declaration = identifier && classDeclarationOf(identifier, context);
+    addClass(declaration);
+    return !!declaration;
+  };
+
+  const addStateType = (type: TSESTree.TypeNode) => {
+    addTypeNode(type);
+    // A primitive state is known even though it contains no classes.
+    if (type.type === AST_NODE_TYPES.TSNumberKeyword || type.type === AST_NODE_TYPES.TSStringKeyword ||
+      type.type === AST_NODE_TYPES.TSBooleanKeyword || type.type === AST_NODE_TYPES.TSLiteralType) hasState = true;
   };
 
   walk(context.sourceCode.ast, (node) => {
     if ((node.type === AST_NODE_TYPES.ClassDeclaration || node.type === AST_NODE_TYPES.ClassExpression) &&
-      hasStateClassDecorator(node, context, null)) addClass(node);
+      hasStateClassDecorator(node, context, null)) decorated.push(node);
     // `class Action extends KissAction<State>`
     if ((node.type === AST_NODE_TYPES.ClassDeclaration || node.type === AST_NODE_TYPES.ClassExpression) &&
       node.superClass && node.superTypeArguments && kissImportName(node.superClass, context) === 'KissAction') {
-      addTypeNode(node.superTypeArguments.params[0]);
+      addStateType(node.superTypeArguments.params[0]);
     }
     // `Store<State>`, `KissAction<State>`
     if (node.type === AST_NODE_TYPES.TSTypeReference && node.typeArguments) {
       const name = kissTypeName(node.typeName, context);
-      if (name === 'Store' || name === 'KissAction') addTypeNode(node.typeArguments.params[0]);
+      if (name === 'Store' || name === 'KissAction') addStateType(node.typeArguments.params[0]);
     }
     // `createStore<State>(...)`, `new Store<State>(...)`, or with an `initialState` of a class.
     if ((node.type === AST_NODE_TYPES.CallExpression && kissImportName(node.callee, context) === 'createStore') ||
       (node.type === AST_NODE_TYPES.NewExpression && kissImportName(node.callee, context) === 'Store')) {
-      if (node.typeArguments) addTypeNode(node.typeArguments.params[0]);
+      if (node.typeArguments) addStateType(node.typeArguments.params[0]);
       else {
         const initialState = initialStateOption(node);
-        if (initialState) addClassOfValue(initialState);
+        if (initialState && addClassOfValue(initialState)) hasState = true;
       }
     }
   }, true);
 
-  return classes;
+  return includeDecoratedClasses(classes, hasState || classes.size > 0, decorated, addClass);
 }
 
 /** The `initialState` option of `createStore({ initialState: ... })` or `new Store({ ... })`. */

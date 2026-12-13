@@ -2,13 +2,12 @@ import { createRule, getTypeInfo } from '../utils.js';
 import { ClassNode, classNameOf, hasStateClassDecorator, isStateClass } from '../stateClasses.js';
 
 /**
- * Opt-in: require the optional `@stateClass` decorator exported by `kiss-for-react`
- * on every detected state class, including nested classes and base classes.
+ * Opt-in: check for missing and misplaced Kiss `@stateClass` decorators.
  *
  * The decorator makes the class's purpose visible in its own file to readers,
  * AI agents, and other lint tools. It also lets the state rules check classes before
- * a store uses them. Automatic detection remains enabled; this rule uses it to find
- * missing annotations instead of replacing it. Each class needs its own decorator.
+ * a store uses them. Once a store or action identifies the state, only classes
+ * reached from that state need the decorator, including nested and base classes.
  *
  * Off by default so existing applications need no decorator configuration. With
  * TypeScript type information, detection follows state types across the project;
@@ -24,21 +23,27 @@ export default createRule({
   name: 'missing-state-class',
   meta: {
     type: 'suggestion',
-    docs: { description: 'Require @stateClass on state classes to make their purpose visible to readers, AI agents, and tools.' },
+    docs: { description: 'Require @stateClass on state classes and report it on classes outside the state.' },
     schema: [],
     messages: {
       missing: 'The state class `{{className}}` needs `@stateClass` from `kiss-for-react`. ' +
         'The decorator makes its purpose visible to readers, AI agents, and lint tools. ' +
         'Import `stateClass` from `kiss-for-react` and annotate this class.',
+      unexpected: 'Kiss could not find `{{className}}` in the state of any store or action. ' +
+        'Remove `@stateClass` if this class is outside the state.',
     },
   },
   defaultOptions: [],
   create(context) {
     const typeInfo = getTypeInfo(context);
     const check = (node: ClassNode) => {
-      if (isStateClass(node, context, typeInfo) && !hasStateClassDecorator(node, context, typeInfo)) {
-        context.report({node: node.id ?? node, messageId: 'missing', data: {className: classNameOf(node)}});
-      }
+      if (!node.id) return;
+      const inState = isStateClass(node, context, typeInfo, 'classesForAnnotation');
+      const annotated = hasStateClassDecorator(node, context, typeInfo);
+      if (inState === annotated) return;
+      context.report({
+        node: node.id, messageId: inState ? 'missing' : 'unexpected', data: {className: classNameOf(node)},
+      });
     };
     return {ClassDeclaration: check, ClassExpression: check};
   },

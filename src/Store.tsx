@@ -813,11 +813,12 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
   // protected, so that only the store calls them, when the action is dispatched. The store
   // calls them as `action['before']()`, which TypeScript allows for protected members.
 
-  // The store publishes three separate things to React, each with its own listeners, so that a
+  // The store publishes separate values to React, each with its own listeners, so that a
   // change in one of them doesn't make React check the components that use another:
   // - The state: changed by `_registerState`.
   // - The status of the actions (`isWaiting`, `isFailed`, `exceptionFor`): changed when an
   //   action starts, finishes or fails, and by `clearExceptionFor`.
+  // - The retry counts (`retryAttempts`): changed when an action schedules a retry or finishes.
   // - The readiness (`_isReady`): changed once, when the persisted state finishes loading.
   //
   // The hooks give these to React's `useSyncExternalStore`: `_subscribeState` with `_getState`,
@@ -828,6 +829,7 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
   private readonly _notificationBatch = new NotificationBatch();
   private readonly _stateListeners = new Listeners(this._notificationBatch);
   private readonly _statusListeners = new Listeners(this._notificationBatch);
+  private readonly _retryListeners = new Listeners(this._notificationBatch);
   private readonly _readyListeners = new Listeners(this._notificationBatch);
 
   /**
@@ -843,6 +845,9 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
    * @internal
    */
   public _subscribeStatus: (listener: StoreListener) => Unsubscribe = (listener) => this._statusListeners.add(listener);
+
+  /** Used by `useRetryAttempts` so retries don't wake up other status hooks. @internal */
+  public _subscribeRetries = (listener: StoreListener): Unsubscribe => this._retryListeners.add(listener);
 
   /** Internal: subscribes to the store becoming ready. Used by `useIsStoreReady`. @internal */
   public _subscribeReady: (listener: StoreListener) => Unsubscribe = (listener) => this._readyListeners.add(listener);
@@ -1023,6 +1028,10 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
   // call stops retrying. See `KissAction._clearCountAtDispatch`.
   private _clearCount = 0;
 
+  // Only running actions that have scheduled a retry. Unlike `action.attempts`, the count
+  // excludes failures rejected by maxRetries or shouldRetry, even during error handling.
+  private readonly _retryAttempts = new Map<KissAction<St>, number>();
+
   // The functions that end the waits of the actions waiting to retry. See `_waitRetryDelay`.
   private _retryWaitEnders = new Set<() => void>();
 
@@ -1063,6 +1072,11 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
       if (action.isAborted) throw this._abortError(action);
     };
     throwIfMustStop();
+
+    // Both regular actions and optimistic commands reach this point after deciding to retry.
+    this._retryAttempts.set(action, action.attempts);
+    this._retryListeners.notify();
+    throwIfMustStop(); // A listener may have aborted the action or reset the store.
 
     // The action stops waiting as soon as it's aborted.
     const signal = action.abortSignal;
@@ -2436,9 +2450,7 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
     // If the action failed, `_processWrapsError` already recorded the failure (so `isFailed` and
     // `exceptionFor` see it), and this same notification publishes it together with the end of
     // the waiting.
-    const removed = this._actionsInProgress.delete(action);
-    if (removed) {
-      this._resolveSuspenseWaits();
+    if (this._removeActionInProgress(action)) {
       this._statusListeners.notify();
 
       // Check the wait-conditions after state change. We pass it the trigger-action.
@@ -2451,6 +2463,14 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
     // This allows us to `let status = await dispatchAndWait(new MyAction())`.
     // If the action failed with an error that was not swallowed, the promise is rejected.
     action._resolvePromise(failure);
+  }
+
+  private _removeActionInProgress(action: KissAction<St>): boolean {
+    if (!this._actionsInProgress.delete(action)) return false;
+    const retried = this._retryAttempts.delete(action);
+    this._resolveSuspenseWaits();
+    if (retried) this._retryListeners.notify();
+    return true;
   }
 
   // Calls the `actionObserver`, if any. If it throws, the error is ignored, so that it doesn't
@@ -3343,8 +3363,7 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
       // new state, so that a single render sees both the new state and the end of the waiting.
       // Note: `after()` still runs later, in `_processWrapsFinally`, and a non-reentrant key is
       // only released there.
-      const removed = this._actionsInProgress.delete(action);
-      if (removed) this._resolveSuspenseWaits();
+      const removed = this._removeActionInProgress(action);
 
       // Publish the new state, and then the status change. React checks the components that
       // use them, and renders the ones whose selected values changed. Nothing is rendered
@@ -3587,6 +3606,25 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns the highest retry number among running actions of this type or its subclasses.
+   * The first retry counts as 1 as soon as its delay starts. Returns 0 if no matching
+   * action is waiting to retry or retrying. Pass `{ scopeKey }` to restrict the search.
+   */
+  retryAttempts<T extends KissAction<St>>(type: AbstractActionType<T>, options?: StatusOptions): number {
+    if (this._retryAttempts.size === 0) return 0;
+    const actionType = resolveActionType(type);
+    const scopeKey = options?.scopeKey;
+    let highest = 0;
+    for (const [action, attempts] of this._retryAttempts) {
+      if (attempts > highest && action instanceof actionType &&
+        (scopeKey === undefined || _isSameNonReentrantKey(action.scopeKey, scopeKey))) {
+        highest = attempts;
+      }
+    }
+    return highest;
   }
 
   /**
@@ -4537,6 +4575,8 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
     this._storeResetOrShutdownGuard.triggered = true;
     if (!this.isShutdown) this._storeResetOrShutdownGuard = new StoreResetOrShutdownGuard();
     this._actionsInProgress.clear();
+    const hadRetries = this._retryAttempts.size > 0;
+    this._retryAttempts.clear();
     this._nonReentrantActionsRunning.clear();
     this._cancelAllDispatchWhen();
     this._abortAllWaits(this.isShutdown
@@ -4548,6 +4588,7 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
     this._resolveSuspenseWaits();
     try {
       this._statusListeners.notify();
+      if (hadRetries) this._retryListeners.notify();
     } catch (error) {
       if (!this.isShutdown) throw error;
       this._reportDisposeError(error, 'A status listener failed during shutdown');

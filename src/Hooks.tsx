@@ -773,9 +773,22 @@ export function useIsWaiting(type: AbstractActionType<KissAction<any>> | readonl
   return useSyncExternalStore(store._subscribeStatus, getIsWaiting, _returnFalse);
 }
 
-// On the server and while hydrating, no action is waiting or failed, and the store is ready.
+/**
+ * Returns the highest retry number among running actions of this type or its subclasses.
+ * The count starts at 0 and changes to 1 when the wait for the first retry starts.
+ * Use `useRetryAttempts(LoadUser, { scopeKey: userId })` to track a specific user.
+ */
+export function useRetryAttempts(type: AbstractActionType<KissAction<any>>, options?: StatusOptions): number {
+  const store = useStoreFromContext<any>();
+  const scopeKey = options?.scopeKey;
+  const getAttempts = useCallback(() => store.retryAttempts(type, { scopeKey }), [store, type, scopeKey]);
+  return useSyncExternalStore(store._subscribeRetries, getAttempts, _returnZero);
+}
+
+// On the server and while hydrating, no action is waiting, retrying or failed, and the store is ready.
 // See `StoreProviderProps.serverState`.
 const _returnFalse = () => false;
+const _returnZero = () => 0;
 const _returnNull = () => null;
 const _returnTrue = () => true;
 

@@ -28,6 +28,84 @@ createStore({initialState: new State()});`;
   });
 
 Bdd(feature)
+  .scenario('An annotation on a service does not make it or its fields part of the store state.')
+  .given('A store with an unannotated state class and two annotated services outside the state.')
+  .when('The optional rule checks the classes.')
+  .then('The rule reports both misplaced annotations and the missing state annotation.')
+  .example(val('Types', true))
+  .example(val('Types', false))
+  .run(async (ctx) => {
+    const code = `import { createStore, stateClass as state } from 'kiss-for-react';
+import * as kiss from 'kiss-for-react';
+class Connection {}
+@state class Service { readonly connection = new Connection(); }
+@kiss.stateClass('Logger') class Logger {}
+class State { readonly count = 0; }
+createStore({initialState: new State()});`;
+    const result = lint('missing-state-class', code, {types: ctx.example.val('Types') as boolean});
+    expect(result.messages.map(m => [m.messageId, m.text])).toEqual([
+      ['unexpected', 'Service'], ['unexpected', 'Logger'], ['missing', 'State'],
+    ]);
+    expect(result.messages[0].message).toContain('Service');
+    expect(result.fixed).toBe(code);
+    expect(result.typeErrors).toEqual([]);
+  });
+
+Bdd(feature)
+  .scenario('An action in another file identifies which annotated classes belong to the state.')
+  .given('An action whose state contains a list of users, and a service with the same re-exported decorator.')
+  .when('The rule checks the model file with and without type information.')
+  .then('Only the check that can see the action reports the service.')
+  .run(async () => {
+    const code = `import { mark } from './annotations';
+@mark export class User { readonly friend?: User; }
+@mark('Service') export class Service {}`;
+    const options = {filename: 'models.ts', files: {
+      'annotations.ts': `export { stateClass as mark } from 'kiss-for-react';`,
+      'action.ts': `import { KissAction } from 'kiss-for-react';
+import { User } from './models';
+interface State { readonly users: ReadonlySet<User>; }
+export abstract class Action extends KissAction<State> {}`,
+    }};
+    const result = lint('missing-state-class', code, options);
+    expect(result.messages.map(m => [m.messageId, m.text])).toEqual([['unexpected', 'Service']]);
+    expect(result.typeErrors).toEqual([]);
+    expect(lint('missing-state-class', code, {...options, types: false}).messages).toEqual([]);
+  });
+
+Bdd(feature)
+  .scenario('A store can have a known state with no state classes.')
+  .given('A number as the store state and an unrelated class with the Kiss decorator.')
+  .when('The optional rule checks the class.')
+  .then('The rule reports the misplaced annotation.')
+  .example(val('Types', true))
+  .example(val('Types', false))
+  .run(async (ctx) => {
+    const code = `import { createStore, stateClass } from 'kiss-for-react';
+@stateClass class Service {}
+createStore<number>({initialState: 0});`;
+    const result = lint('missing-state-class', code, {types: ctx.example.val('Types') as boolean});
+    expect(result.messages.map(m => [m.messageId, m.text])).toEqual([['unexpected', 'Service']]);
+  });
+
+Bdd(feature)
+  .scenario('Classes in a plain object state keep their annotations.')
+  .given('A store with users in an array and a service outside the state.')
+  .when('The optional rule checks the annotated classes.')
+  .then('Only the service has a misplaced annotation.')
+  .example(val('Types', true))
+  .example(val('Types', false))
+  .run(async (ctx) => {
+    const code = `import { createStore, stateClass } from 'kiss-for-react';
+@stateClass class User { readonly name = ''; }
+@stateClass class Service {}
+createStore({initialState: {users: [new User()]}});`;
+    const result = lint('missing-state-class', code, {types: ctx.example.val('Types') as boolean});
+    expect(result.messages.map(m => [m.messageId, m.text])).toEqual([['unexpected', 'Service']]);
+    expect(result.typeErrors).toEqual([]);
+  });
+
+Bdd(feature)
   .scenario('The decorator is recognized by its Kiss import, including aliases and namespace imports.')
   .given('An annotated class with no store and an unannotated nested class.')
   .when('The state rules and the optional annotation rule check the classes.')

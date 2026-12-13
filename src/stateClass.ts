@@ -15,8 +15,9 @@ type StateClassDecorator = (target: StateClass, context?: {
  * class detection remains available without this decorator.
  *
  * The optional `kiss-for-react/missing-state-class` ESLint rule (off by default) requires
- * this decorator on detected state classes, including nested classes. Enable TypeScript
- * type information in ESLint to detect state classes across files.
+ * this decorator on detected state classes, including nested classes. It also warns
+ * about decorators on classes outside the detected state. Enable TypeScript type
+ * information in ESLint to detect state classes across files.
  *
  * Use `@stateClass` to mark a class without changing it. Use `@stateClass('User')`
  * to also give it a stable name for ClassPersistor and Serializer. This replaces

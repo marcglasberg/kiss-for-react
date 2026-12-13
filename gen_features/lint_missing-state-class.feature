@@ -9,6 +9,38 @@ Feature: Lint: missing-state-class
       | true  |
       | false |
 
+  Scenario Outline: An annotation on a service does not make it or its fields part of the store state.
+    Given A store with an unannotated state class and two annotated services outside the state.
+    When The optional rule checks the classes.
+    Then The rule reports both misplaced annotations and the missing state annotation.
+    Examples: 
+      | Types |
+      | true  |
+      | false |
+
+  Scenario: An action in another file identifies which annotated classes belong to the state.
+    Given An action whose state contains a list of users, and a service with the same re-exported decorator.
+    When The rule checks the model file with and without type information.
+    Then Only the check that can see the action reports the service.
+
+  Scenario Outline: A store can have a known state with no state classes.
+    Given A number as the store state and an unrelated class with the Kiss decorator.
+    When The optional rule checks the class.
+    Then The rule reports the misplaced annotation.
+    Examples: 
+      | Types |
+      | true  |
+      | false |
+
+  Scenario Outline: Classes in a plain object state keep their annotations.
+    Given A store with users in an array and a service outside the state.
+    When The optional rule checks the annotated classes.
+    Then Only the service has a misplaced annotation.
+    Examples: 
+      | Types |
+      | true  |
+      | false |
+
   Scenario Outline: The decorator is recognized by its Kiss import, including aliases and namespace imports.
     Given An annotated class with no store and an unannotated nested class.
     When The state rules and the optional annotation rule check the classes.

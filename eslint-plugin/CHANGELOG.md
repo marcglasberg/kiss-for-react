@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3
+
+* `missing-state-class` now also warns when a class has `@stateClass` or
+  `@stateClass('Name')` but is outside the detected store and action state.
+
 ## 1.3.2
 
 * The state class rules now recognize both `@stateClass` and `@stateClass('TodoItem')`.

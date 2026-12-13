@@ -2,7 +2,7 @@
 /* eslint-disable kiss-for-react/missing-state-class */
 
 // Optional annotations make state classes visible to readers, AI agents, and tools.
-import { stateClass } from 'kiss-for-react';
+import { stateClass, Store } from 'kiss-for-react';
 
 // kiss-for-react/missing-state-class
 // User is nested state and needs its own @stateClass annotation.
@@ -14,3 +14,9 @@ export class User {}
 export class AnnotatedState {
   constructor(readonly user: User) {}
 }
+
+export declare const store: Store<AnnotatedState>;
+
+// kiss-for-react/missing-state-class
+// The store state does not contain this service. Remove the decorator.
+@stateClass('Service') export class Service {}

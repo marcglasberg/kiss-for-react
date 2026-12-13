@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0
+
+* `useRetryAttempts(MyAction)` and `store.retryAttempts(MyAction)` return the highest
+  retry number among matching actions in progress. The count starts at 0 and reaches 1
+  when the wait for the first retry begins. Pass `{ scopeKey }` to track one scope.
+
 ## 3.0.0
 
 * **Breaking change** — In `createStore`, `new Store` and store property access,
