@@ -77,7 +77,9 @@ use them, but **I recommend classes** for two reasons.
 * Second, classes let the agent put methods in the state itself.
   Keeping data and methods together helps the AI agent keep the code organized over time.
 
-Methods can return a new state or a useful result:
+Methods can return a new state or a useful result.
+Here, `copy` creates a new `State` and keeps the current list unless you supply a new one.
+`addTodo` uses `copy` to add a task without changing the original list.
 
 ```tsx
 class TodoItem {
@@ -90,8 +92,13 @@ class TodoItem {
 class State {
   constructor(public readonly todos: readonly TodoItem[]) {}
 
-  // Method returns a new state!
-  addTodo(text: string) { return new State([...this.todos, new TodoItem(text)]); }
+  copy(changes: Partial<State>) {
+    return new State(changes.todos ?? this.todos);
+  }
+
+  addTodo(text: string) {
+    return this.copy({ todos: [...this.todos, new TodoItem(text)] });
+  }
 
   // Method returns a result!
   completedItems() { return this.todos.filter(todo => todo.completed); }
@@ -276,17 +283,17 @@ function AddTodoButton() {
 };
 ```
 
-To dispatch actions when the component mounts, when some values change, and when it
-unmounts, use `useStoreEffect` instead of a `useEffect`:
+Use `useStoreEffect` to dispatch actions in response to component and browser events.
+All callbacks are optional. Use only the ones you need.
 
 ```tsx
 useStoreEffect({
-  deps: userId, // List the dependencies
+  deps: userId,
 
-  // Loads information needed for this screen
+  // When the component mounts, load the information needed for this screen
   onMount: (store) => store.dispatch(new LoadTodosAction(userId)),
 
-  // When the userId changes, stop listening to the old user and load the new one
+  // When userId changes, stop listening to the old user and load the new one
   onDepsChange: (store, oldUserId) => {
     store.dispatch(new StopListeningToTodosAction(oldUserId));
     store.dispatch(new LoadTodosAction(userId));
@@ -294,25 +301,23 @@ useStoreEffect({
 
   // When the component unmounts, clean up any resources used by this screen
   onUnmount: (store) => store.dispatch(new CleanTodoResourcesAction()),
-});
-```
 
-There are also:
-
-* `onFocus` to run an action when the user comes back to the browser tab.
-* `onBlur` to run an action when the user leaves the browser tab.
-* `onOnline` to run an action when the internet connection comes back.
-* `onOffline` to run an action when the internet connection is lost.
-
-```tsx
-useStoreEffect({
+  // When the user returns to the browser tab, refresh the todos
   onFocus: (store) => store.dispatch(new LoadTodosAction(userId)),
+
+  // When the user leaves the browser tab, save any unfinished work
+  onBlur: (store) => store.dispatch(new SaveDraftAction()),
+
+  // When the internet connection comes back, refresh the todos
   onOnline: (store) => store.dispatch(new LoadTodosAction(userId)),
+
+  // When the internet connection is lost, notify the user
+  onOffline: (store) => store.dispatch(new ShowOfflineMessageAction()),
 });
 ```
 
-These are also available in components with `useIsFocused()` and `useIsOnline()`,
-so that you can show an "offline" banner.
+Components can also check focus with `useIsFocused()` and connectivity with
+`useIsOnline()`. For example, use `useIsOnline()` to show an offline banner.
 
 [Learn more](https://kissforreact.org/react/basics/hooks-to-dispatch-actions)
 
@@ -418,7 +423,7 @@ export class SaveItemAction extends Action {
   constructor(readonly todoItem: TodoItem) { super(); }
 
   // Here we set the scope key!
-  get scopeKey(): string { return this.todoItem; } 
+  get scopeKey(): TodoItem { return this.todoItem; }
 
   async reduce(): Promise<null> {
     const response = await this.deps.saveItem(this.todoItem);
@@ -483,7 +488,10 @@ _Note: You could check several action types at once with an array, like
 
 If you prefer React's `<Suspense>` and error boundaries to `isWaiting`/`isFailed` checks,
 use `useSuspense` instead. It suspends the component while the action runs, and throws the
-error to the nearest error boundary if the action failed:
+error to the nearest error boundary if the action failed.
+
+When `TodoList` mounts, `useStoreEffect` dispatches `LoadTodosAction`.
+In `TodoListContent`, `useSuspense` suspends rendering while the action runs.
 
 ```tsx
 function TodoListContent() {
@@ -497,6 +505,10 @@ function TodoListContent() {
 }
 
 function TodoList() {
+  useStoreEffect({
+    onMount: (store) => store.dispatch(new LoadTodosAction()),
+  });
+
   return (
     <ErrorBoundary fallback={<p>Loading failed.</p>}>
       <Suspense fallback={<Spinner />}>
@@ -584,12 +596,12 @@ function Feed() {
 You can use `dispatchAndWait` to dispatch an action and wait for it to finish.
 
 ```tsx
-class BuyAction extends KissAction<State> {
+class BuyAndShowBalanceAction extends KissAction<State> {
 
   async reduce() {
 
-    // Dispatch and wait for the action to finish
-    await this.dispatchAndWait(new BuyAction('IBM'));    
+    // Wait for the purchase to finish before reading the balance.
+    await this.dispatchAndWait(new BuyAction('IBM'));
 
     return (state: State) => state.copy({ msg: `Cash is ${state.cash}` });
   }
