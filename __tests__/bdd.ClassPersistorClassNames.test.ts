@@ -1,6 +1,6 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { ClassPersistor, Pages, stateClass, StoreException } from '../src';
+import { ClassPersistor, PagedList, stateClass, StoreException } from '../src';
 import { Serializer } from '../src/Esserializer';
 
 reporter(new FeatureFileReporter());
@@ -76,15 +76,20 @@ Bdd(feature)
   });
 
 Bdd(feature)
-  .scenario('Kiss can persist paged data without the app naming the Pages class.')
-  .given('A state containing Pages.')
-  .when('The app saves and restores the state.')
-  .then('The saved data keeps the Pages type.')
+  .scenario('PagedList preserves the storage format of Pages.')
+  .given('A list with one loaded page.')
+  .when('The app saves the state and reads it using PagedList.')
+  .then('The stored type is still Pages and the restored list retains its data.')
   .run(async () => {
     const storage = new MemoryStorage();
-    const persistor = storage.persistor<Pages<string>>([Pages]);
-    await persistor.saveInitialState(new Pages<string>());
-    expect(await persistor.readState()).toBeInstanceOf(Pages);
+    const persistor = storage.persistor<PagedList<string>>([PagedList]);
+    await persistor.saveInitialState(new PagedList<string>(['first'], [1], true));
+    expect(storage.serialized).toContain('"Pages"');
+    const list = await storage.persistor<PagedList<string>>([PagedList]).readState();
+    expect(list).toBeInstanceOf(PagedList);
+    expect(list!.pages).toEqual(['first']);
+    expect(list!.pageParams).toEqual([1]);
+    expect(list!.hasNextPage).toBe(true);
   });
 
 Bdd(feature)

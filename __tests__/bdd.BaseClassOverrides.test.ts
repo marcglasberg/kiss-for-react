@@ -6,7 +6,7 @@ import {
   OptimisticCommand,
   OptimisticSync,
   OptimisticSyncWithPush,
-  Pages,
+  PagedList,
   PushMetadata,
   ServerPush,
   Store,
@@ -19,7 +19,7 @@ const feature = new Feature('Base classes with methods that must not be overridd
 const logger = (_obj: any) => {};
 
 class State {
-  constructor(readonly value: number = 0, readonly pages: Pages<number[], number> | null = null) {
+  constructor(readonly value: number = 0, readonly pages: PagedList<number[], number> | null = null) {
   }
 }
 
@@ -56,7 +56,7 @@ class PushValue extends ServerPush<State> {
 
 class LoadNumbers extends LoadPages<State, number[], number> {
   protected getPagesFromState(state: State) { return state.pages; }
-  protected applyPagesToState(state: State, pages: Pages<number[], number>) { return new State(state.value, pages); }
+  protected applyPagesToState(state: State, pages: PagedList<number[], number>) { return new State(state.value, pages); }
   protected initialPageParam() { return 0; }
   protected loadPage(_pageParam: number) { return [1, 2, 3]; }
   protected nextPageParam() { return null; }

@@ -159,8 +159,8 @@ Feature: Paged (infinite) loading, with LoadPages
     When The action is dispatched.
     Then The page is asked twice, and the state has the page.
 
-  Scenario: The Pages value is immutable, and can be copied with changes.
-    Given An empty Pages, and a Pages with two pages.
+  Scenario: The PagedList value is immutable, and can be copied with changes.
+    Given An empty PagedList, and a PagedList with two pages.
     When They are inspected and copied.
     Then The empty one has no pages and no next or previous page.
     And The copy has the changed fields, and the original is not changed.

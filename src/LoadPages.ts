@@ -4,7 +4,7 @@ import { kissAbort, StoreException } from './StoreException';
 
 /**
  * The pages of a list loaded page by page, to keep in the state. It's created and changed by a
- * `LoadPages` action, and it's immutable: each load puts a new `Pages` in the state.
+ * `LoadPages` action, and it's immutable: each load puts a new `PagedList` in the state.
  *
  * - `pages` are the pages loaded so far, in order. Each page is whatever `loadPage` returned
  *   (an array of items, or an object with the items and some information from the server).
@@ -14,17 +14,18 @@ import { kissAbort, StoreException } from './StoreException';
  * - `hasPreviousPage` is `true` if there is a page before the first one, as told by
  *   `previousPageParam`. It's always `false` if the action doesn't implement it.
  *
- * Start with `Pages.empty()` in the initial state (or with `null`, since `getPagesFromState`
+ * Start with `PagedList.empty()` in the initial state (or with `null`, since `getPagesFromState`
  * may return `null` when nothing was loaded yet). To show the items, flatten the pages in the
- * component: `pages.pages.flat()`, or `pages.pages.flatMap(page => page.items)`.
+ * component: `list.pages.flat()`, or `list.pages.flatMap(page => page.items)`.
  *
  * To change the pages yourself (for example, to remove an item that was deleted), use `copy`
  * with the new `pages` array. Keep `pageParams` with one param per page, since a `refresh`
  * reloads the pages with them.
  *
- * If you persist the state with a `ClassPersistor`, add `Pages` to its classes.
+ * If you persist the state with a `ClassPersistor`, add `PagedList` to its classes.
  */
-export class Pages<Page, PageParam = unknown> {
+export class PagedList<Page, PageParam = unknown> {
+  // Keep the storage key used by earlier versions of ClassPersistor.
   static readonly typeName: string = 'Pages';
 
   constructor(
@@ -36,8 +37,8 @@ export class Pages<Page, PageParam = unknown> {
   }
 
   /** No pages loaded yet. Dispatching `next`, `previous` or `refresh` then loads the first page. */
-  static empty<Page, PageParam = unknown>(): Pages<Page, PageParam> {
-    return new Pages<Page, PageParam>();
+  static empty<Page, PageParam = unknown>(): PagedList<Page, PageParam> {
+    return new PagedList<Page, PageParam>();
   }
 
   /** True if no page was loaded. */
@@ -51,8 +52,8 @@ export class Pages<Page, PageParam = unknown> {
     pageParams?: readonly PageParam[],
     hasNextPage?: boolean,
     hasPreviousPage?: boolean,
-  }): Pages<Page, PageParam> {
-    return new Pages<Page, PageParam>(
+  }): PagedList<Page, PageParam> {
+    return new PagedList<Page, PageParam>(
       changes.pages ?? this.pages,
       changes.pageParams ?? this.pageParams,
       changes.hasNextPage ?? this.hasNextPage,
@@ -61,7 +62,7 @@ export class Pages<Page, PageParam = unknown> {
   }
 
   toString(): string {
-    return `Pages(${this.pages.length} pages, hasNextPage: ${this.hasNextPage}, hasPreviousPage: ${this.hasPreviousPage})`;
+    return `PagedList(${this.pages.length} pages, hasNextPage: ${this.hasNextPage}, hasPreviousPage: ${this.hasPreviousPage})`;
   }
 }
 
@@ -84,7 +85,7 @@ export type PageDirection = 'forward' | 'backward';
 
 /**
  * Base class for actions that load a list page by page: a "load more" button, or an infinite
- * scroll. It keeps the loaded pages in the state, in a `Pages` value, and knows how to load the
+ * scroll. It keeps the loaded pages in the state, in a `PagedList` value, and knows how to load the
  * next page, the previous page, the first page again, or all the loaded pages again.
  *
  * Your action says where the pages are in the state, what the first page param is, how to
@@ -92,8 +93,8 @@ export type PageDirection = 'forward' | 'backward';
  *
  * ```ts
  * class LoadTodos extends LoadPages<State, Todo[], string | null> {
- *   getPagesFromState(state: State) { return state.todos; }                      // Pages<Todo[], string | null>
- *   applyPagesToState(state: State, todos: Pages<Todo[], string | null>) { return state.copy({ todos }); }
+ *   getPagesFromState(state: State) { return state.todos; }                      // PagedList<Todo[], string | null>
+ *   applyPagesToState(state: State, todos: PagedList<Todo[], string | null>) { return state.copy({ todos }); }
  *   initialPageParam() { return null; }                                           // The first page has no cursor.
  *   loadPage(cursor: string | null) { return api.todosAfter(cursor, 20); }        // 20 items with id > cursor.
  *   nextPageParam(lastPage: Todo[]) { return lastPage.length < 20 ? null : lastPage.at(-1)!.id; } // null = no more.
@@ -136,7 +137,7 @@ export type PageDirection = 'forward' | 'backward';
  * ## In the component
  *
  * ```tsx
- * const todos = useSelect((state: State) => state.todos);  // A `Pages<Todo[], string | null>`.
+ * const todos = useSelect((state: State) => state.todos);  // A `PagedList<Todo[], string | null>`.
  * const isLoading = useIsWaiting(LoadTodos);
  * const items = todos.pages.flat();
  * ...
@@ -211,23 +212,23 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
   declare maxPages?: number;
 
   /**
-   * Returns the `Pages` value from the given `state`. Return `null` or `undefined` if nothing
-   * was loaded yet (it's the same as `Pages.empty()`).
+   * Returns the `PagedList` value from the given `state`. Return `null` or `undefined` if nothing
+   * was loaded yet (it's the same as `PagedList.empty()`).
    *
    * ```ts
    * getPagesFromState(state: State) { return state.todos; }
    * ```
    */
-  protected abstract getPagesFromState(state: St): Pages<Page, PageParam> | null | undefined;
+  protected abstract getPagesFromState(state: St): PagedList<Page, PageParam> | null | undefined;
 
   /**
    * Returns a new state, with the given `pages` applied to the given `state`.
    *
    * ```ts
-   * applyPagesToState(state: State, todos: Pages<Todo[], string | null>) { return state.copy({ todos }); }
+   * applyPagesToState(state: State, todos: PagedList<Todo[], string | null>) { return state.copy({ todos }); }
    * ```
    */
-  protected abstract applyPagesToState(state: St, pages: Pages<Page, PageParam>): St;
+  protected abstract applyPagesToState(state: St, pages: PagedList<Page, PageParam>): St;
 
   /**
    * Returns the page param of the first page: `null` or `''` for a cursor, `0` or `1` for a
@@ -360,7 +361,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
     // request wins. The results of the aborted ones are ignored.
     if (!this._loadsMore) this._abortOtherLoads();
 
-    const old = this.getPagesFromState(this.state) ?? Pages.empty<Page, PageParam>();
+    const old = this.getPagesFromState(this.state) ?? PagedList.empty<Page, PageParam>();
 
     if (this._loadsMore && !old.isEmpty) return this._loadOneMore(old);
 
@@ -372,7 +373,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
   // if there is no page in that direction. The page is added to the pages as they are when it
   // arrives (and not as they were when the load started), so that a change made meanwhile by
   // another action (for example, an item removed) is kept.
-  private async _loadOneMore(old: Pages<Page, PageParam>): Promise<AsyncReducerResult<St>> {
+  private async _loadOneMore(old: PagedList<Page, PageParam>): Promise<AsyncReducerResult<St>> {
     const backward = this.which === 'previous';
     const param = backward ? this._previousParamOf(old) : this._nextParamOf(old);
     if (param == null) return null;
@@ -381,7 +382,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
     const addTo = backward ? addToStart : addToEnd;
 
     return (state: St) => {
-      const current = this.getPagesFromState(state) ?? Pages.empty<Page, PageParam>();
+      const current = this.getPagesFromState(state) ?? PagedList.empty<Page, PageParam>();
       return this.applyPagesToState(state, this._withFlags(
         addTo(current.pages, page, this.maxPages),
         addTo(current.pageParams, param, this.maxPages)));
@@ -392,7 +393,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
   // was loaded yet), or as many pages as the state has for a `'refresh'`. Each new page param
   // comes from `nextPageParam`, so the pages stay consistent. Stops early when there are no
   // more pages.
-  private async _loadFromStart(old: Pages<Page, PageParam>): Promise<Pages<Page, PageParam>> {
+  private async _loadFromStart(old: PagedList<Page, PageParam>): Promise<PagedList<Page, PageParam>> {
     const isRefresh = this.which === 'refresh';
     const count = isRefresh ? Math.max(old.pages.length, 1) : 1;
 
@@ -407,7 +408,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
         // Aborted meanwhile (by a newer `'first'` or `'refresh'`, or `store.abort`): doesn't
         // load the other pages for nothing. The store ignores the result anyway.
         if (this.isAborted) throw kissAbort('The load of the pages was aborted.');
-        const next = this._nextParamOf(new Pages(pages, params));
+        const next = this._nextParamOf(new PagedList(pages, params));
         if (next == null) break;
         param = next;
       }
@@ -420,22 +421,22 @@ export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, E
     return this._withFlags(pages, params);
   }
 
-  // Creates the `Pages`, computing `hasNextPage` and `hasPreviousPage` from the last and first pages.
-  private _withFlags(pages: readonly Page[], params: readonly PageParam[]): Pages<Page, PageParam> {
-    const result = new Pages<Page, PageParam>(pages, params);
+  // Creates the `PagedList`, computing `hasNextPage` and `hasPreviousPage` from the last and first pages.
+  private _withFlags(pages: readonly Page[], params: readonly PageParam[]): PagedList<Page, PageParam> {
+    const result = new PagedList<Page, PageParam>(pages, params);
     return result.copy({
       hasNextPage: this._nextParamOf(result) != null,
       hasPreviousPage: this._previousParamOf(result) != null,
     });
   }
 
-  private _nextParamOf(pages: Pages<Page, PageParam>): PageParam | null | undefined {
+  private _nextParamOf(pages: PagedList<Page, PageParam>): PageParam | null | undefined {
     const last = pages.pages.length - 1;
     if (last < 0) return undefined;
     return this.nextPageParam(pages.pages[last], pages.pages, pages.pageParams[last], pages.pageParams);
   }
 
-  private _previousParamOf(pages: Pages<Page, PageParam>): PageParam | null | undefined {
+  private _previousParamOf(pages: PagedList<Page, PageParam>): PageParam | null | undefined {
     if (pages.isEmpty || this.previousPageParam === undefined) return undefined;
     return this.previousPageParam(pages.pages[0], pages.pages, pages.pageParams[0], pages.pageParams);
   }

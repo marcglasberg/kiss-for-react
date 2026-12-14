@@ -1,17 +1,17 @@
 import { expect, jest } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
 import { lint } from '../testing/lint';
-import { KissAction, LoadPages, Pages, Poll, Store, StoreException } from '../../src';
+import { KissAction, LoadPages, PagedList, Poll, Store, StoreException } from '../../src';
 
 reporter(new FeatureFileReporter());
 
 const feature = new Feature('Lint: the rules that know LoadPages actions');
 
-const prelude = `import { KissAction, LoadPages, Pages, PagesToLoad, Poll } from 'kiss-for-react';
+const prelude = `import { KissAction, LoadPages, PagedList, PagesToLoad, Poll } from 'kiss-for-react';
 
 class State {
-  constructor(readonly todos: Pages<string[], number> | null = null) {}
-  copy(changes: { todos?: Pages<string[], number> | null }) { return new State(changes.todos ?? this.todos); }
+  constructor(readonly todos: PagedList<string[], number> | null = null) {}
+  copy(changes: { todos?: PagedList<string[], number> | null }) { return new State(changes.todos ?? this.todos); }
 }
 
 declare function loadTodos(after: number): Promise<string[]>;
@@ -20,7 +20,7 @@ declare function loadTodos(after: number): Promise<string[]>;
 /** The methods a `LoadPages` must implement. */
 const loadPagesMethods = `
   getPagesFromState(state: State) { return state.todos; }
-  applyPagesToState(state: State, todos: Pages<string[], number>) { return state.copy({ todos }); }
+  applyPagesToState(state: State, todos: PagedList<string[], number>) { return state.copy({ todos }); }
   initialPageParam() { return 0; }
   loadPage(after: number) { return loadTodos(after); }
   nextPageParam(lastPage: string[]) { return lastPage.length < 20 ? null : lastPage.length; }`;
@@ -101,7 +101,7 @@ Bdd(feature)
   .when('The code is linted without type information.')
   .then('There is an error in ignoreOld.')
   .run(async (_) => {
-    const code = `import { Pages } from 'kiss-for-react';
+    const code = `import { PagedList } from 'kiss-for-react';
 import { BaseLoadPages, State } from './base';
 
 declare function loadTodos(after: number): Promise<string[]>;
@@ -312,14 +312,14 @@ Bdd(feature)
 // Runtime: the store's own checks, to keep the lint in sync with it.
 
 class RuntimeState {
-  constructor(readonly todos: Pages<string[], number> | null = null) {}
+  constructor(readonly todos: PagedList<string[], number> | null = null) {}
 }
 
 class RuntimeLoadPages extends LoadPages<RuntimeState, string[], number> {
   createPollingAction() { return new RuntimeLoadPages('refresh'); }
   protected hasInternet(): Promise<boolean> { return Promise.resolve(true); }
   getPagesFromState(state: RuntimeState) { return state.todos; }
-  applyPagesToState(state: RuntimeState, todos: Pages<string[], number>) { return new RuntimeState(todos); }
+  applyPagesToState(state: RuntimeState, todos: PagedList<string[], number>) { return new RuntimeState(todos); }
   initialPageParam() { return 0; }
   async loadPage() { return []; }
   nextPageParam() { return null; }

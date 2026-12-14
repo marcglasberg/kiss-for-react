@@ -27,10 +27,10 @@ Feature: ClassPersistor class names
     When The app creates a ClassPersistor.
     Then The persistor reports the invalid name before saving anything.
 
-  Scenario: Kiss can persist paged data without the app naming the Pages class.
-    Given A state containing Pages.
-    When The app saves and restores the state.
-    Then The saved data keeps the Pages type.
+  Scenario: PagedList preserves the storage format of Pages.
+    Given A list with one loaded page.
+    When The app saves the state and reads it using PagedList.
+    Then The stored type is still Pages and the restored list retains its data.
 
   Scenario Outline: A built-in class may be listed, also when class names are minified.
     Given The listed classes are a state class with a typeName, and the built-in <Builtin>.

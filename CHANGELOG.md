@@ -1,11 +1,11 @@
 # Changelog
 
-## 3.1.1
+## 3.1.2
 
 * `LoadPages`, `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush` and
   `ServerPush` now accept optional `Deps`, `Env` and `Config` type arguments.
 
-## 3.1.0
+* Using the `PagedList` type with `LoadPages`.
 
 * `useRetryAttempts(MyAction)` and `store.retryAttempts(MyAction)` return the highest
   retry number among matching actions in progress. The count starts at 0 and reaches 1

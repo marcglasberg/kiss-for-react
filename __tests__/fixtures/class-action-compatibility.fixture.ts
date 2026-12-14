@@ -1,6 +1,6 @@
 // Existing class syntax: no configureActions, createAction, or new return annotations.
 import {createStore, KissAction, LoadPages, OptimisticCommand, OptimisticSync, OptimisticSyncWithPush,
-  Pages, ServerPush, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
+  PagedList, ServerPush, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
   useClearExceptionFor, useSuspense, useStore} from '../../src';
 
 export type State = {count: number};
@@ -140,11 +140,11 @@ type CheckStoreTypes<Actions extends KissAction<State>[], Expected> = {
 export const typedActions: CheckStoreTypes<TypedActions, [Services, Env, Config]> = [true, true, true, true, true];
 export const existingActions: CheckStoreTypes<ExistingActions, [unknown, unknown, unknown]> = [true, true, true, true, true];
 
-type Cards = {cards: Pages<string[], number>};
+type Cards = {cards: PagedList<string[], number>};
 type CardServices = {loadCards(options: {page: number}): Promise<string[]>};
 class FetchCardPages extends LoadPages<Cards, string[], number, CardServices> {
   getPagesFromState(state: Cards) {return state.cards;}
-  applyPagesToState(state: Cards, cards: Pages<string[], number>) {return {...state, cards};}
+  applyPagesToState(state: Cards, cards: PagedList<string[], number>) {return {...state, cards};}
   initialPageParam() {return 1;}
   nextPageParam() {return null;}
   loadPage(page: number) {

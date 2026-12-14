@@ -932,7 +932,7 @@ devices.
 
 To load a list page by page (a "load more" button, or an infinite scroll), extend
 `LoadPages`.
-It keeps the loaded pages in the state, in an immutable `Pages` value, and knows how to
+It keeps the loaded pages in the state, in an immutable `PagedList` value, and knows how to
 load the next page, the previous page, the first page again, or all the loaded pages
 again.
 

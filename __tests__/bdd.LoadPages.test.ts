@@ -1,6 +1,6 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter } from 'easy-bdd-tool-jest';
-import { KissAction, LoadPages, PageDirection, Pages, PagesToLoad, Store, StoreException, UserException } from '../src';
+import { KissAction, LoadPages, PageDirection, PagedList, PagesToLoad, Store, StoreException, UserException } from '../src';
 import { Deferred, flushMicrotasks } from './fixtures/deferred';
 
 reporter(new FeatureFileReporter());
@@ -9,11 +9,11 @@ const feature = new Feature('Paged (infinite) loading, with LoadPages');
 
 class State {
   constructor(
-    readonly todos: Pages<number[], number> | null = null,
-    readonly lists: Readonly<Record<string, Pages<number[], number> | null>> = {},
+    readonly todos: PagedList<number[], number> | null = null,
+    readonly lists: Readonly<Record<string, PagedList<number[], number> | null>> = {},
   ) {}
 
-  copy(changes: { todos?: Pages<number[], number> | null, lists?: Record<string, Pages<number[], number> | null> }) {
+  copy(changes: { todos?: PagedList<number[], number> | null, lists?: Record<string, PagedList<number[], number> | null> }) {
     return new State(changes.todos === undefined ? this.todos : changes.todos, changes.lists ?? this.lists);
   }
 }
@@ -71,7 +71,7 @@ class LoadTodos extends LoadPages<State, number[], number> {
   constructor(readonly server: Server, which: PagesToLoad = 'refresh') { super(which); }
 
   getPagesFromState(state: State) { return state.todos; }
-  applyPagesToState(state: State, todos: Pages<number[], number>) { return state.copy({ todos }); }
+  applyPagesToState(state: State, todos: PagedList<number[], number>) { return state.copy({ todos }); }
   initialPageParam() { return 0; }
   loadPage(cursor: number, direction: PageDirection) { return this.server.load(cursor, direction, () => this.server.after(cursor)); }
 
@@ -90,7 +90,7 @@ class LoadByNumber extends LoadPages<State, number[], number> {
   ) { super(which); }
 
   getPagesFromState(state: State) { return state.todos; }
-  applyPagesToState(state: State, todos: Pages<number[], number>) { return state.copy({ todos }); }
+  applyPagesToState(state: State, todos: PagedList<number[], number>) { return state.copy({ todos }); }
   initialPageParam() { return this.startPage; }
 
   loadPage(n: number, direction: PageDirection) {
@@ -113,7 +113,7 @@ class LoadList extends LoadTodos {
   pagesKeyParams() { return this.listId; }
   getPagesFromState(state: State) { return state.lists[this.listId]; }
 
-  applyPagesToState(state: State, pages: Pages<number[], number>) {
+  applyPagesToState(state: State, pages: PagedList<number[], number>) {
     return state.copy({ lists: { ...state.lists, [this.listId]: pages } });
   }
 }
@@ -133,7 +133,7 @@ function createStore(initialState = new State()) {
 }
 
 /** The items of all the pages, flattened. */
-const items = (pages: Pages<number[], number> | null) => pages!.pages.flat();
+const items = (pages: PagedList<number[], number> | null) => pages!.pages.flat();
 
 // ---------------------------------------------------------------------------------------------
 // Loading the pages
@@ -224,7 +224,7 @@ Bdd(feature)
     expect(store.state.todos!.pageParams).toEqual([1]);
 
     store.dispatch(new (class extends KissAction<State> {
-      reduce() { return this.state.copy({ todos: Pages.empty() }); }
+      reduce() { return this.state.copy({ todos: PagedList.empty() }); }
     })());
     await store.dispatchAndWait(new LoadByNumber(server, 1, 'previous'));
     expect(store.state.todos!.pages).toEqual([[1, 2, 3]]);
@@ -326,7 +326,7 @@ Bdd(feature)
   .then('The first page is loaded.')
   .run(async (_) => {
     const server = new Server(10);
-    const store = createStore(new State(Pages.empty()));
+    const store = createStore(new State(PagedList.empty()));
 
     await store.dispatchAndWait(new LoadTodos(server, 'refresh'));
 
@@ -772,25 +772,25 @@ Bdd(feature)
   });
 
 // ---------------------------------------------------------------------------------------------
-// The Pages value
+// The PagedList value
 
 Bdd(feature)
-  .scenario('The Pages value is immutable, and can be copied with changes.')
-  .given('An empty Pages, and a Pages with two pages.')
+  .scenario('The PagedList value is immutable, and can be copied with changes.')
+  .given('An empty PagedList, and a PagedList with two pages.')
   .when('They are inspected and copied.')
   .then('The empty one has no pages and no next or previous page.')
   .and('The copy has the changed fields, and the original is not changed.')
   .run(async (_) => {
-    const empty = Pages.empty<number[], number>();
+    const empty = PagedList.empty<number[], number>();
     expect(empty.pages).toEqual([]);
     expect(empty.pageParams).toEqual([]);
     expect(empty.isEmpty).toBe(true);
     expect(empty.hasNextPage).toBe(false);
     expect(empty.hasPreviousPage).toBe(false);
 
-    const pages = new Pages<number[], number>([[1, 2], [3, 4]], [0, 2], true, false);
+    const pages = new PagedList<number[], number>([[1, 2], [3, 4]], [0, 2], true, false);
     expect(pages.isEmpty).toBe(false);
-    expect(pages.toString()).toBe('Pages(2 pages, hasNextPage: true, hasPreviousPage: false)');
+    expect(pages.toString()).toBe('PagedList(2 pages, hasNextPage: true, hasPreviousPage: false)');
 
     const copy = pages.copy({ pages: [[1], [3, 4]], hasNextPage: false });
     expect(copy.pages).toEqual([[1], [3, 4]]);
