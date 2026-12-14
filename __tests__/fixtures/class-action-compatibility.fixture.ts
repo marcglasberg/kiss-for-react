@@ -1,5 +1,6 @@
 // Existing class syntax: no configureActions, createAction, or new return annotations.
-import {createStore, KissAction, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
+import {createStore, KissAction, LoadPages, OptimisticCommand, OptimisticSync, OptimisticSyncWithPush,
+  Pages, ServerPush, Store, UserException, useIsWaiting, useIsFailed, useExceptionFor,
   useClearExceptionFor, useSuspense, useStore} from '../../src';
 
 export type State = {count: number};
@@ -115,3 +116,44 @@ new Store<State, unknown, Env>({initialState});
 createStore<State, unknown, unknown, Config>({initialState});
 // @ts-expect-error The configuration factory cannot use services before they exist.
 createStore<State, Services, unknown, Config>({initialState, config: s => ({debug: s.deps.load() > 0}), deps: () => typed.deps});
+
+// Specialized actions keep their original arguments before the optional store types.
+type StoreTypes<A> = A extends KissAction<State, infer D, infer E, infer C> ? [D, E, C] : never;
+type TypedActions = [
+  LoadPages<State, string[], number, Services, Env, Config>,
+  OptimisticCommand<State, boolean, Services, Env, Config>,
+  OptimisticSync<State, boolean, Services, Env, Config>,
+  OptimisticSyncWithPush<State, boolean, Services, Env, Config>,
+  ServerPush<State, Services, Env, Config>,
+];
+type ExistingActions = [
+  LoadPages<State, string[], number>,
+  OptimisticCommand<State, boolean>,
+  OptimisticSync<State, boolean>,
+  OptimisticSyncWithPush<State, boolean>,
+  ServerPush<State>,
+];
+type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false;
+type CheckStoreTypes<Actions extends KissAction<State>[], Expected> = {
+  [I in keyof Actions]: Equal<StoreTypes<Actions[I]>, Expected>;
+};
+export const typedActions: CheckStoreTypes<TypedActions, [Services, Env, Config]> = [true, true, true, true, true];
+export const existingActions: CheckStoreTypes<ExistingActions, [unknown, unknown, unknown]> = [true, true, true, true, true];
+
+type Cards = {cards: Pages<string[], number>};
+type CardServices = {loadCards(options: {page: number}): Promise<string[]>};
+class FetchCardPages extends LoadPages<Cards, string[], number, CardServices> {
+  getPagesFromState(state: Cards) {return state.cards;}
+  applyPagesToState(state: Cards, cards: Pages<string[], number>) {return {...state, cards};}
+  initialPageParam() {return 1;}
+  nextPageParam() {return null;}
+  loadPage(page: number) {
+    // @ts-expect-error The service requires a numeric page.
+    this.deps.loadCards({page: '1'});
+    // @ts-expect-error The omitted configuration type stays unknown.
+    void this.config.debug;
+    return this.deps.loadCards({page});
+  }
+}
+declare const cardStore: Store<Cards, CardServices>;
+cardStore.dispatch(new FetchCardPages('next'));

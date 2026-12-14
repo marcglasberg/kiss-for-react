@@ -4607,7 +4607,8 @@ export class ActionStatus {
  *   key), nor with `debounce`, `throttle`, `fresh` or `ignoreOld`. Dispatching it with those
  *   throws a `StoreException`.
  */
-export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
+export abstract class OptimisticCommand<St, T = any, Deps = unknown, Env = unknown, Config = unknown>
+  extends KissAction<St, Deps, Env, Config> {
 
   /**
    * Return the value you want to apply optimistically to the state.
@@ -5019,7 +5020,7 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     super._injectStore(_store);
 
     _checkNotOverridden(this, OptimisticCommand, 'an OptimisticCommand', 'reduce',
@@ -5328,7 +5329,8 @@ export abstract class OptimisticCommand<St, T = any> extends KissAction<St> {
  *   nothing would ever be coalesced. Note `OptimisticSync` already guarantees a single
  *   in-flight request per key, so you don't need `sequential` to serialize the requests.
  */
-export abstract class OptimisticSync<St, T = any> extends KissAction<St> {
+export abstract class OptimisticSync<St, T = any, Deps = unknown, Env = unknown, Config = unknown>
+  extends KissAction<St, Deps, Env, Config> {
 
   /**
    * The optimistic value that was applied to the state by this dispatch. It's set once, when
@@ -5717,7 +5719,7 @@ export abstract class OptimisticSync<St, T = any> extends KissAction<St> {
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     super._injectStore(_store);
     _checkNotOverridden(this, OptimisticSync, 'an OptimisticSync', 'reduce',
       'Implement `valueToApply`, `applyOptimisticValueToState`, `getValueFromState` and `sendValueToServer` instead.');
@@ -5947,7 +5949,8 @@ let _deviceId: number | undefined = undefined;
  *   server pushes can be applied to the state while a request is in flight.
  * - Apply the server pushes with a separate action that extends `ServerPush`.
  */
-export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St> {
+export abstract class OptimisticSyncWithPush<St, T = any, Deps = unknown, Env = unknown, Config = unknown>
+  extends KissAction<St, Deps, Env, Config> {
 
   /**
    * The device ID is used to tell apart the revisions of different devices. It's sent to the
@@ -6434,7 +6437,7 @@ export abstract class OptimisticSyncWithPush<St, T = any> extends KissAction<St>
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     super._injectStore(_store);
     _checkNotOverridden(this, OptimisticSyncWithPush, 'an OptimisticSyncWithPush', 'reduce',
       'Implement `valueToApply`, `applyOptimisticValueToState`, `getValueFromState`, `sendValueToServer` ' +
@@ -6581,7 +6584,8 @@ function _revisionOf(store: Store<any>, key: any, serverRevisionFromState: numbe
  *   no follow-up is needed, and that signal would arrive too late.
  * - Use it in a separate action from `OptimisticSyncWithPush`, which can't apply pushes itself.
  */
-export abstract class ServerPush<St> extends KissAction<St> {
+export abstract class ServerPush<St, Deps = unknown, Env = unknown, Config = unknown>
+  extends KissAction<St, Deps, Env, Config> {
 
   /**
    * Return the class of the `OptimisticSyncWithPush` action that controls this value, so that
@@ -6731,7 +6735,7 @@ export abstract class ServerPush<St> extends KissAction<St> {
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     super._injectStore(_store);
     _checkNotOverridden(this, ServerPush, 'a ServerPush', 'reduce',
       'Implement `associatedAction`, `pushMetadata`, `applyServerPushToState` and `getServerRevisionFromState` instead.');

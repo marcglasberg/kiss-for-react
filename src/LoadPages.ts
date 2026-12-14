@@ -190,7 +190,8 @@ export type PageDirection = 'forward' | 'backward';
  * - Do not override `reduce` or `scopeKey` (the dispatch throws a `StoreException`), and an
  *   `abortDispatch` override must call `super.abortDispatch()`.
  */
-export abstract class LoadPages<St, Page, PageParam = unknown> extends KissAction<St> {
+export abstract class LoadPages<St, Page, PageParam = unknown, Deps = unknown, Env = unknown, Config = unknown>
+  extends KissAction<St, Deps, Env, Config> {
 
   /**
    * Which pages to load (see `PagesToLoad`). By default, `'refresh'`: loads again the pages in
@@ -455,7 +456,7 @@ export abstract class LoadPages<St, Page, PageParam = unknown> extends KissActio
    * For Kiss internal use only.
    * @internal
    */
-  _injectStore(_store: Store<St>) {
+  _injectStore(_store: Store<St, Deps, Env, Config>) {
     super._injectStore(_store);
 
     _checkNotOverridden(this, LoadPages, 'a LoadPages', 'reduce',

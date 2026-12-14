@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.1
+
+* `LoadPages`, `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush` and
+  `ServerPush` now accept optional `Deps`, `Env` and `Config` type arguments.
+
 ## 3.1.0
 
 * `useRetryAttempts(MyAction)` and `store.retryAttempts(MyAction)` return the highest
