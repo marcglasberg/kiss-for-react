@@ -1,6 +1,6 @@
 import { expect } from '@jest/globals';
 import { Bdd, Feature, FeatureFileReporter, reporter, val } from 'easy-bdd-tool-jest';
-import { KissAction, Store } from '../src';
+import { KissAction, LoadPages, Pages, Store } from '../src';
 
 reporter(new FeatureFileReporter());
 
@@ -177,4 +177,39 @@ Bdd(feature)
     expect(new WithThrottle().toString()).toBe('WithThrottle()');
     expect(new WithFresh().toString()).toBe('WithFresh()');
     expect(new WithSequential().toString()).toBe('WithSequential()');
+  });
+
+class WithPollingConfig extends KissAction<State> {
+  pollInterval = 1000;
+  pollWaitsForRun = false;
+  pollOnlyWhenFocused = false;
+  pollOnlyWhenOnline = false;
+
+  reduce() { return null; }
+}
+
+class WithMaxPages extends LoadPages<State, number[], number> {
+  maxPages = 3;
+
+  getPagesFromState() { return Pages.empty<number[], number>(); }
+
+  applyPagesToState(state: State) { return state; }
+
+  initialPageParam() { return 0; }
+
+  loadPage() { return []; }
+
+  nextPageParam() { return null; }
+}
+
+Bdd(feature)
+  .scenario('The polling configurations and the "maxPages" of a LoadPages are not printed.')
+  .given('An action that sets "pollInterval", "pollWaitsForRun", "pollOnlyWhenFocused" and "pollOnlyWhenOnline".')
+  .and('A LoadPages action that sets "maxPages".')
+  .when('The actions are turned into strings.')
+  .then('The configurations are not printed.')
+  .and('The "which" of the LoadPages action is printed.')
+  .run(async (_) => {
+    expect(new WithPollingConfig().toString()).toBe('WithPollingConfig()');
+    expect(new WithMaxPages('next').toString()).toBe('WithMaxPages(which:next)');
   });

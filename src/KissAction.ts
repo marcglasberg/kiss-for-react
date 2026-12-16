@@ -4172,7 +4172,7 @@ export abstract class KissAction<St, Deps = unknown, Env = unknown, Config = unk
     // Initialize an array to hold key-value pairs as strings
     const keyValuePairs: string[] = [];
     for (const key of Object.keys(this)) {
-      if (!key.startsWith('_') && (key != 'nonReentrant') && (key != 'ignoreOld') && (key != 'retry') && (key != 'checkInternet') && (key != 'wrapReduce') && (key != 'debounce') && (key != 'throttle') && (key != 'removeThrottleLockOnError') && (key != 'fresh') && (key != 'sequential') && (key != 'pollInterval') && (key != 'pollWaitsForRun') && (key != 'unlimitedRetryCheckInternet')) { // Continue to exclude base class/internal fields
+      if (!key.startsWith('_') && (key != 'nonReentrant') && (key != 'ignoreOld') && (key != 'retry') && (key != 'checkInternet') && (key != 'wrapReduce') && (key != 'debounce') && (key != 'throttle') && (key != 'removeThrottleLockOnError') && (key != 'fresh') && (key != 'sequential') && (key != 'pollInterval') && (key != 'pollWaitsForRun') && (key != 'pollOnlyWhenFocused') && (key != 'pollOnlyWhenOnline') && (key != 'unlimitedRetryCheckInternet') && (key != 'maxPages')) { // Continue to exclude base class/internal fields
         // For each property, push "key:value" string to the array
         // Note: This simple line assumes that `value` can be meaningfully represented as a string.
         // You might need a more complex handling for objects, arrays, etc.

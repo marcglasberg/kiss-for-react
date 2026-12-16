@@ -53,3 +53,10 @@ Feature: Action toString
     Given An action that sets "debounce", an action that sets "throttle" and "removeThrottleLockOnError", an action that sets "fresh", and an action that sets "sequential".
     When The actions are turned into strings.
     Then The configurations are not printed.
+
+  Scenario: The polling configurations and the "maxPages" of a LoadPages are not printed.
+    Given An action that sets "pollInterval", "pollWaitsForRun", "pollOnlyWhenFocused" and "pollOnlyWhenOnline".
+    And A LoadPages action that sets "maxPages".
+    When The actions are turned into strings.
+    Then The configurations are not printed.
+    And The "which" of the LoadPages action is printed.
