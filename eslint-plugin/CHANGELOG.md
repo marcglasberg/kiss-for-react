@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.0
+
+* New rule `copy-missing-constructor-argument` (warning by default) reports when
+  a state class's `copy` or `copyWith` method omits an optional or defaulted
+  constructor parameter property. The copy can lose the field's current value.
+
+* New opt-in rule `no-fetch-in-component-or-hook` reports `fetch` and Axios
+  requests in React components and custom hooks, including effects and event
+  handlers. Move the request to a Kiss action or a service the action calls.
+
+* With TypeScript type information, `no-state-mutation` now detects changes to
+  `Date`, `URLSearchParams`, typed arrays, `DataView` and buffers, including
+  writes through shared views and `Atomics`. It also checks `Map.getOrInsert`,
+  `Map.getOrInsertComputed` and more callback parameters when iterating over
+  arrays, maps and sets.
+
+* `no-state-mutation` now avoids false positives for getters that return copies,
+  rest and default bindings, reassigned variables and unrelated methods named
+  `waitCondition` or `dispatchWhen`.
+
 ## 1.3.3
 
 * `missing-state-class` now also warns when a class has `@stateClass` or
