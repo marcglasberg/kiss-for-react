@@ -93,6 +93,17 @@ interface StoreOptions<St, Deps, Env, Config> {
   initialState: St;
 
   /**
+   * Recursively freeze the initial state and each new state in place before publishing it.
+   * Defaults to the React Native `__DEV__` flag when available, otherwise to whether
+   * `process.env.NODE_ENV` is `'development'` or `'test'`. Off if neither is available.
+   * Pass `true` or `false` to override the default.
+   * The store skips getters and stops at already frozen objects, even if only shallowly frozen.
+   * Map and Set entries are visited, but their collection methods can still change them.
+   * Nonempty typed arrays are skipped.
+   */
+  freezeState?: boolean;
+
+  /**
    * The environment the app is running in: production, staging, testing, etc. Any value, and
    * usually an enum. Read it with `store.env`, in actions with
    * `this.env`, and in components with `useEnv()`. It never changes
@@ -1441,6 +1452,7 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
 
   constructor({
                 initialState,
+                freezeState = shouldFreezeStateByDefault(),
                 env,
                 config,
                 deps,
@@ -1463,6 +1475,19 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
         'A server store must not have a persistor. The `server` option is for the store that ' +
         'loads the data of a request on the server, which has no local device to persist to. ' +
         'Give the persistor to the store the components use, in the browser.');
+    // Decide once. When freezing is off, keep a plain field with no extra check on reads or updates.
+    if (freezeState === true) {
+      let frozenState: St;
+      Object.defineProperty(this, '_state', {
+        configurable: true,
+        enumerable: true,
+        get: () => frozenState,
+        set: (state: St) => {
+          deepFreeze(state);
+          frozenState = state;
+        },
+      });
+    }
     this._state = initialState;
     // A server store never listens to the focus and online sources: the app counts as focused
     // and online there.
@@ -1531,9 +1556,10 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
    * store.dispatch(new InitAppAction());
    * ```
    *
-   * The promise never rejects. If reading the persisted state fails, the error is reported
-   * (see `errorObserver`) and the store keeps the initial state. It always returns the same
-   * promise, so it can be called many times, and does not read the persisted state again.
+   * The promise never rejects. If reading fails, it waits for `Persistor.recoverState`
+   * and for the attempt to save the recovered state. If recovery fails, Kiss reports
+   * the error (see `errorObserver`) and the store keeps the initial state.
+   * Calling `ready()` again returns the same promise without reading the state again.
    * A store without a persistor is ready right away.
    *
    * In components, use `useIsStoreReady()` to know if the store is ready, for example to show
@@ -4600,6 +4626,20 @@ export class Store<St, Deps = unknown, Env = unknown, Config = unknown> {
   }
 
   /**
+   * Saves pending changes immediately, ignoring the throttle, without pausing persistence.
+   * If the store is still loading, waits for it to be ready. If a write is in progress,
+   * waits for it and saves the latest state if it changed in the meantime.
+   * Does nothing without a persistor, while paused or after shutdown.
+   *
+   * Unlike dispatching a `PersistAction`, `await store.persist()` waits for the write
+   * attempt to finish. Save errors follow the usual `wrapError` and `errorObserver`
+   * handling. The promise resolves even if saving fails.
+   */
+  persist(): Promise<void> {
+    return this._processPersistence?.persist() ?? Promise.resolve();
+  }
+
+  /**
    * Pause the Persistor temporarily.
    *
    * When pausePersistor is called, the Persistor will not start a new persistence process, until method
@@ -5498,16 +5538,55 @@ class PrintableSet<T> extends Set<T> {
   }
 }
 
-/**
- * Like `setTimeout`, but also works for delays larger than `setTimeout` accepts (about 24.8
- * days), by chaining timers. A delay of `Infinity` never fires. Returns a function that cancels
- * the timeout.
- */
+declare const __DEV__: boolean | undefined;
+
+function shouldFreezeStateByDefault(): boolean {
+  if (typeof __DEV__ === 'boolean') return __DEV__;
+  try {
+    // Keep this expression intact for bundlers that replace it even when there's no process global.
+    const mode = process.env.NODE_ENV;
+    return mode === 'development' || mode === 'test';
+  } catch {
+    // A browser running unbundled code may have no process global.
+    return false;
+  }
+}
+
+function deepFreeze(value: unknown): void {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return;
+
+  // Object.freeze throws for nonempty typed arrays. Check the first index without reading a getter.
+  if (ArrayBuffer.isView(value) && Object.prototype.hasOwnProperty.call(value, '0')) return;
+
+  // Freeze first so cycles and shared references stop at the check above.
+  Object.freeze(value);
+
+  // Collection entries aren't own properties. Use the built-in methods to avoid user getters.
+  if (value instanceof Map) {
+    Map.prototype.forEach.call(value, (item, key) => {
+      deepFreeze(key);
+      deepFreeze(item);
+    });
+  } else if (value instanceof Set) {
+    Set.prototype.forEach.call(value, deepFreeze);
+  }
+
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor && 'value' in descriptor) deepFreeze(descriptor.value);
+  }
+}
+
 /** True if both arrays have the same action types, in the same order. */
 function _isSameTypeArray(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((type, i) => type === b[i]);
 }
 
+/**
+ * Like `setTimeout`, but also works for delays larger than `setTimeout` accepts (about 24.8
+ * days), by chaining timers. A delay of `Infinity` never fires. Returns a function that cancels
+ * the timeout.
+ */
 function _setLongTimeout(callback: () => void, millis: number): () => void {
   if (millis === Infinity) return () => {};
 

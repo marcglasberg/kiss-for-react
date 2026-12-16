@@ -2,6 +2,7 @@
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
 import { ClassOrEnum } from '.';
+import { StoreException } from '../StoreException';
 import {
   escapeKey,
   getClassKey,
@@ -95,7 +96,7 @@ function deserializeFromParsedObjWithClassMapping(
     }
     const builtinType = getBuiltinTypeBySavedType(type);
     if (!builtinType) {
-      throw new Error(`Unknown built-in type "${type}" found during deserialization.`);
+      throw new StoreException(`Unknown built-in type "${type}" found during deserialization.`);
     }
     const instance = builtinType.decode(value, deserializeNested);
     return _copyDeserializedValues(instance, parsedObj, classMapping, options);
@@ -104,7 +105,7 @@ function deserializeFromParsedObjWithClassMapping(
   // A user class.
   const classObj = Object.prototype.hasOwnProperty.call(classMapping, type) ? classMapping[type] : undefined;
   if (!classObj) {
-    throw new Error(`Class "${type}" not found during deserialization. Pass the class to Serializer.deserialize() or register it with Serializer.registerClasses().`);
+    throw new StoreException(`Class "${type}" not found during deserialization. Pass the class to Serializer.deserialize() or register it with Serializer.registerClasses().`);
   }
 
   const constructorParameters = (options.fieldsForConstructorParameters ?? []).map((field) => {
@@ -334,23 +335,21 @@ function _findPropertyDescriptor(obj: object, key: string): PropertyDescriptor |
 }
 
 /**
- * Maps each class to the name it's saved under. Items that are not classes (like enums) are
- * ignored. Warns if two different classes are saved under the same name.
- *
- * @param classes Class definitions. They are typed as `any` because TypeScript has no type for classes.
+ * Builds a new mapping so a failed registration leaves the existing classes intact.
+ * Ignores enums and rejects different classes with the same saved name.
  */
-function getClassMappingFromClassArray(classes: Array<any> = []): ClassMapping {
-  const classMapping: ClassMapping = {};
+function getClassMappingFromClassArray(classes: ClassOrEnum[] = [], registered?: ClassMapping): ClassMapping {
+  const classMapping: ClassMapping = { ...registered };
   for (const classObj of classes) {
     if (!isClass(classObj)) {
       continue;
     }
     const className = getClassKey(classObj);
-    const previousClass = classMapping[className];
-    if (previousClass && previousClass !== classObj) {
-      console.warn('WARNING: Found class definition with the same name: ' + className);
+    if (Object.prototype.hasOwnProperty.call(classMapping, className) && classMapping[className] !== classObj) {
+      throw new StoreException(`Two different classes are saved under the same name "${className}". ` +
+        'Give each class a different saved name.');
     }
-    classMapping[className] = classObj;
+    setOwnProperty(classMapping, className, classObj);
   }
   return classMapping;
 }

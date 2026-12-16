@@ -25,13 +25,13 @@ export class ProcessPersistence<St> {
   private readonly _ready: Promise<void>;
   private _resolveReady!: () => void;
   // Called when the persistence process currently running finishes. See `_waitForPersisting`.
-  private _persistingWaiters: (() => void)[] = [];
+  private _persistingWaiters: ((attemptedState: St | null) => void)[] = [];
   // True if a `PersistAction` was dispatched while a persistence operation was running.
   // When it finishes, the state is persisted ignoring the throttle.
   private _isPersistActionWaiting = false;
   private _closed = false;
   // An explicit deletion also makes newestState differ from lastPersistedState.
-  // Only save on shutdown if the app actually has a pending change.
+  // Only save on persist() or shutdown if the app actually has a pending change.
   private _pendingSave = false;
   private _resetting = false;
   private _pauseAfterReset = false;
@@ -77,47 +77,43 @@ export class ProcessPersistence<St> {
       // component that sees the store as ready also sees the restored state.
       this.onReady?.();
       this._resolveReady();
-      if (this.isInit) this.process(null, this.newestState as St);
+      // Applying a recovered state is not a pending change. If saving it failed,
+      // wait for the next change instead of immediately retrying the same write.
+      if (this._pendingSave) this.process(null, this.newestState as St);
     }
   }
 
   private async _readInitialState(store: Store<St>, initialState: St) {
 
-    let stateReadFromPersistor: St | null = null;
+    let stateReadFromPersistor: St | null;
+    let needsSave: boolean;
 
     try {
       stateReadFromPersistor = await this.persistor.readState();
+      needsSave = stateReadFromPersistor === null;
     } catch (error) {
       if (this._closed) return;
-      this.log('Error reading state:' + error + '. State will reset.');
-      this.reportError(error);
-
-      try {
-        if (this._closed) return;
-        await this._runAlone(() => this.persistor.deleteState());
-      } catch (error) {
-        this.log('Error deleting the state:' + error + '.');
-        this.reportError(error);
-      }
+      stateReadFromPersistor = await this._recoverState(error);
+      needsSave = true;
     }
 
     if (this._closed) return;
-    if (stateReadFromPersistor === null) {
+    let saved = true;
+    if (needsSave) {
+      const stateToSave = stateReadFromPersistor ?? initialState;
       try {
-        // If it was not possible to read the persisted state,
-        // we persist the initial-state passed to the Store constructor.
-        await this._runAlone(() => this.persistor.saveInitialState(initialState));
+        await this._runAlone(() => this.persistor.saveInitialState(stateToSave));
       } catch (error) {
-        // Nothing was saved. Otherwise, the next save would diff against the initial-state,
-        // which was never saved. With null, the next save saves the whole state.
+        saved = false;
         this.lastPersistedState = null;
-        this.log('Error saving initial state:' + error + '.');
+        const kind = stateReadFromPersistor === null ? 'initial' : 'recovered';
+        this.log('Error saving ' + kind + ' state:' + error + '.');
         this.reportError(error);
       }
     }
-    //
-    else {
-      // If the saved state was read successfully, we replace the store state with it.
+    if (this._closed) return;
+    if (stateReadFromPersistor !== null) {
+      // Apply the read or recovered state even if saving the recovered state failed.
       // In this case, the initial-state passed in the Store constructor was used
       // only while the persisted state is loading.
       // The slices of server state merged while the persisted state was being read (see
@@ -137,10 +133,34 @@ export class ProcessPersistence<St> {
       }
       await promise;
 
-      // The state just read is what's saved, even if the persistor is paused. Otherwise, the
-      // next save would diff against the initial-state, which was never saved.
-      this.lastPersistedState = stateReadFromPersistor;
+      // After a failed recovery write the next change must save the whole state.
+      this.lastPersistedState = saved ? stateReadFromPersistor : null;
     }
+  }
+
+  private async _recoverState(readError: any): Promise<St | null> {
+    this.log('Error reading state:' + readError + '. Trying to recover.');
+    if (this._closed) return null;
+    try {
+      // A JavaScript persistor from an older version may not have this method.
+      const state = await this.persistor.recoverState?.(readError);
+      if (state != null) return state;
+    } catch (error) {
+      if (this._closed) return null;
+      this.log('Error recovering state:' + error + '.');
+      if (error !== readError) this.reportError(error);
+    }
+
+    if (this._closed) return null;
+    this.reportError(readError);
+    if (this._closed) return null;
+    try {
+      await this._runAlone(() => this.persistor.deleteState());
+    } catch (error) {
+      this.log('Error deleting the state:' + error + '.');
+      this.reportError(error);
+    }
+    return null;
   }
 
   private log(message: string) {
@@ -256,12 +276,12 @@ export class ProcessPersistence<St> {
    * Called when a persistence operation finishes (even if it failed). If the state may have
    * changed while it was running, persists it if necessary.
    */
-  private _finishOperation(): void {
+  private _finishOperation(attemptedState: St | null = null): void {
     this.processAddedErrors();
     this.isPersisting = false;
     const waiters = this._persistingWaiters;
     this._persistingWaiters = [];
-    for (const resolve of waiters) resolve();
+    for (const resolve of waiters) resolve(attemptedState);
 
     const newStateAvailable = this.isANewStateAvailable;
     const persistActionWaiting = this._isPersistActionWaiting;
@@ -436,7 +456,8 @@ export class ProcessPersistence<St> {
   }
 
   /**
-   * Resolves when the persistence process currently running finishes.
+   * Resolves with the state the current save attempted, even on failure.
+   * Other operations (such as manual deletion) resolve with null.
    * Only call it while `isPersisting` is true.
    *
    * Note we use the `isPersisting` flag, and don't keep the promise of the running process.
@@ -444,8 +465,8 @@ export class ProcessPersistence<St> {
    * `_persist` finishes before it even returns its promise. A kept promise would then never be
    * cleared, and waiting for it in a loop would freeze the app.
    */
-  private _waitForPersisting(): Promise<void> {
-    return new Promise<void>(resolve => this._persistingWaiters.push(resolve));
+  private _waitForPersisting(): Promise<St | null> {
+    return new Promise(resolve => this._persistingWaiters.push(resolve));
   }
 
   // Never rejects. A `persistDifference` that throws synchronously, or returns a rejected
@@ -483,8 +504,29 @@ export class ProcessPersistence<St> {
       //
     finally {
       // If a new state became available while the present state was saving, save again.
-      this._finishOperation();
+      this._finishOperation(newState);
     }
+  }
+
+  /** Save pending changes without pausing, bypassing the throttle. */
+  async persist(): Promise<void> {
+    if (this._closed || this.isPaused) return;
+    // Start the write synchronously when the store is ready and idle.
+    if (!this.isReady) await this._ready;
+    let nextState: St | null = null;
+    while (this.isPersisting) {
+      const attempted = await this._waitForPersisting();
+      // Concurrent callers share the same attempt, including its error handling.
+      if (attempted !== null && (attempted === this.newestState || attempted === nextState)) return;
+      // A new write may have started as soon as the previous one finished.
+      // Wait for this state without chasing subsequent changes indefinitely.
+      nextState = this.newestState;
+    }
+    if (this._closed || this.isPaused || !this._pendingSave ||
+        this.lastPersistedState === this.newestState) return;
+
+    this._cancelTimer();
+    await this._persist(new Date(), this.newestState as St);
   }
 
   /**

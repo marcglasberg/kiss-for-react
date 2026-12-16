@@ -12,7 +12,7 @@ Bdd(feature)
   .scenario('The state class decorator preserves the class and its instances.')
   .given('A class with constructor arguments, a static member, and a method.')
   .when('The class is annotated and an instance is used as store state.')
-  .then('The constructor, members, and state instance are preserved without freezing the instance.')
+  .then('The decorator leaves the instance unfrozen and the store keeps the same instance.')
   .run(async () => {
     class Original {
       static label = 'user';
@@ -23,14 +23,15 @@ Bdd(feature)
     @stateClass
     class User extends Original {}
     const user = new User('Mary');
-    const store = createStore({initialState: user});
-    expect(store.state).toBe(user);
     expect(user).toBeInstanceOf(Original);
     expect(User.label).toBe('user');
     expect(user.greeting()).toBe('Mary');
     expect(Object.isFrozen(user)).toBe(false);
     user.name = 'John';
     expect(user.greeting()).toBe('John');
+    const store = createStore({initialState: user});
+    expect(store.state).toBe(user);
+    expect(store.state.greeting()).toBe('John');
   });
 
 Bdd(feature)

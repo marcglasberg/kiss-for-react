@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.2.0
+
+* Use `await store.persist()` to save pending changes immediately and wait for
+  the write attempt to finish without pausing persistence. It bypasses the throttle
+  and respects an explicit pause.
+
+* Override `Persistor.recoverState(error)` to repair data or restore a backup if
+  `readState()` throws at startup. Kiss saves the recovered state before the store
+  becomes ready. The default implementation returns `null`, preserving the previous
+  behavior of deleting the saved state and saving the initial state.
+
+* In development and tests, `createStore` and `new Store` now recursively freeze the
+  initial state and every new state in place. The store skips getters and stops at already frozen
+  objects. Pass `freezeState: false` to disable freezing or `freezeState: true` to
+  enable it in any environment. Freezing is off by default in production and unknown
+  environments.
+
 ## 3.1.2
 
 * `LoadPages`, `OptimisticCommand`, `OptimisticSync`, `OptimisticSyncWithPush` and

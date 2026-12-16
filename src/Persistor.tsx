@@ -18,6 +18,7 @@ import { describeValue } from './utils';
  * Do NOT read the state yourself before creating the store. When the store is created,
  * Kiss calls `readState` once. If there is a saved state, it replaces the initial state in the
  * store. If there is none, Kiss calls `saveInitialState` with the initial state.
+ * If reading throws, Kiss calls `recoverState` before it considers deleting the saved state.
  *
  * Until the persisted state is loaded, the store state is the `initialState`, which your UI can
  * use while loading. Changes made to the state before `store.ready()` resolves may be
@@ -37,13 +38,8 @@ export abstract class Persistor<St> {
    * - If the saved state is corrupted but can be fixed, `readState` should save the fixed
    *   state and then return it.
    *
-   * - If the saved state is corrupted and cannot be fixed, or some other serious error occurs
-   *   while reading the state, `readState` should thrown an error, with an appropriate error
-   *   message.
-   *
-   * Note: If an error is thrown by `readState`, Kiss will log it with `Store.log()`, and give
-   * it to the store's `errorObserver` (with a `null` action). The saved state is then
-   * deleted, and the initial-state is saved instead.
+   * You can handle errors here with try/catch. If `readState` throws at startup,
+   * Kiss calls `recoverState(error)`. Returning `null` skips recovery.
    *
    * If you prefer to fix the problem yourself, but still let the user know about it, you
    * can report an error with `addError` instead of throwing. For example:
@@ -61,6 +57,22 @@ export abstract class Persistor<St> {
    * ```
    */
   abstract readState(): Promise<St | null>;
+
+  /**
+   * Called once if `readState` throws at startup. The argument is the original error.
+   * Override this method to repair the data or load a backup. Return the recovered
+   * state and Kiss will save it with `saveInitialState` before the store becomes ready.
+   * If saving fails, the store still uses the recovered state and reports the save error.
+   *
+   * After a successful recovery, Kiss doesn't send the read error to the errorObserver.
+   * To let the user know, call `this.addError(new UserException('Restored your backup.'))`.
+   *
+   * If you return `null` (the default) or throw, Kiss reports the read error and any
+   * recovery error, then tries to delete the saved state and save the initial state.
+   */
+  async recoverState(_error: any): Promise<St | null> {
+    return null;
+  }
 
   /**
    * Function `deleteState` should delete/remove the saved state from the persistence.
@@ -148,7 +160,7 @@ export abstract class Persistor<St> {
    * `errorObserver` (with a `null` action), and if it's a `UserException`, it will be shown
    * to the user. Other errors are thrown as unhandled promise rejections. Errors added here don't go through `wrapError`.
    *
-   * This is useful in `readState`, `deleteState` and `saveInitialState`, when you can fix
+   * This is useful in `readState`, `recoverState`, `deleteState` and `saveInitialState`, when you can fix
    * the problem yourself, but still want to let the user know about it.
    */
   addError(error: any): void {
@@ -186,6 +198,11 @@ export class PersistorPrinterDecorator<St> extends Persistor<St> {
   async readState(): Promise<St | null> {
     Store.log('Persistor: read state.');
     return this._persistor.readState();
+  }
+
+  async recoverState(error: any): Promise<St | null> {
+    Store.log('Persistor: recover state.');
+    return this._persistor.recoverState?.(error) ?? null;
   }
 
   async deleteState(): Promise<void> {
@@ -265,8 +282,11 @@ export class PersistException extends Error {
 }
 
 /**
- * An action that can be dispatched to force the Persistor to persist the state immediately,
- * ignoring the throttle period. It does not change the state.
+ * Prefer `store.persist()` to save pending changes immediately, ignoring the throttle.
+ * Dispatch `PersistAction` when you want the request to go through the action system,
+ * for example so your `actionObserver` can log it. It does not change the state.
+ * Even `dispatchAndWait` waits only for the action. Use `await store.persist()`
+ * to wait for the write itself.
  *
  * If the Persistor is currently persisting the state, the state is persisted as soon as it
  * finishes (still ignoring the throttle). It does nothing if the state is already persisted,

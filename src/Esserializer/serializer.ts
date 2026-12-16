@@ -1,6 +1,7 @@
 // The Esserializer code was copied and adapted from the original copyrighted work, MIT licensed, by cshao.
 // All credit goes to him. See: https://www.npmjs.com/package/esserializer
 
+import { StoreException } from '../StoreException';
 import SerializeOptions from './SerializeOptions';
 import {
   BUILTIN_PREFIX,
@@ -49,7 +50,7 @@ class Serializer {
     }
 
     if (this.ancestors.has(target)) {
-      throw new Error('Cannot serialize a circular reference.');
+      throw new StoreException('Cannot serialize a circular reference.');
     }
 
     this.ancestors.add(target);
@@ -98,19 +99,19 @@ class Serializer {
     }
 
     if (isNativeFunction(constructor)) {
-      throw new Error(`Cannot serialize a ${constructor.name}: this class is not supported.`);
+      throw new StoreException(`Cannot serialize a ${constructor.name}: this class is not supported.`);
     }
 
     // A user class.
     const className = this.classKey(constructor);
     if (className.startsWith(BUILTIN_PREFIX)) {
-      throw new Error(`Cannot serialize class "${className}": class names can't start with "${BUILTIN_PREFIX}".`);
+      throw new StoreException(`Cannot serialize class "${className}": class names can't start with "${BUILTIN_PREFIX}".`);
     }
 
     // A user class that extends a built-in class also saves the built-in data, like the entries of a Map.
     const inheritedType = findInheritedBuiltinType(target);
     if (inheritedType && !inheritedType.fill) {
-      throw new Error(`Cannot serialize class "${className}": subclasses of ${inheritedType.name} are not supported.`);
+      throw new StoreException(`Cannot serialize class "${className}": subclasses of ${inheritedType.name} are not supported.`);
     }
 
     const serializedObj = this._serializeProperties(target, options, inheritedType?.keysSavedInValue);
@@ -201,7 +202,7 @@ function _serializePrimitive(target: any): any {
       return { [TYPE_FIELD]: TYPE_BIGINT, [VALUE_FIELD]: target.toString() };
     case 'function':
     case 'symbol':
-      throw new Error(`Cannot serialize a ${typeof target}.`);
+      throw new StoreException(`Cannot serialize a ${typeof target}.`);
     default:
       return target; // string, boolean or null.
   }

@@ -530,8 +530,267 @@ Bdd(feature)
   });
 
 // ==========================================================================
-// PersistAction.
+// store.persist() and PersistAction.
 // ==========================================================================
+
+Bdd(feature)
+  .scenario('store.persist does nothing when the current state is already saved.')
+  .given('The store has loaded its saved state and there are no pending writes.')
+  .when('The app calls store.persist twice and the throttle interval expires.')
+  .then('Neither call starts or schedules a write.')
+  .run(async () => {
+    const s0 = new S(0);
+    const p = new ControlledPersistor({ stored: s0, throttle, autoFinish: true });
+    const store = await createStore(p, new S(-1));
+    expect(store.state).toBe(s0);
+    await store.persist();
+    await store.persist();
+    expect(p.saves).toHaveLength(0);
+    await advance(throttle);
+    expect(p.saves).toHaveLength(0);
+    expect(store.getLastPersistedStateFromPersistor()).toBe(s0);
+  });
+
+Bdd(feature)
+  .scenario('store.persist starts a pending save immediately and waits for it without pausing.')
+  .given('A state change waiting for the throttle.')
+  .when('The app calls store.persist and then changes the state after the save.')
+  .then('The promise resolves only after the write and later changes are saved normally.')
+  .run(async () => {
+    const [s0, s1, s2] = [new S(0), new S(1), new S(2)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    store.dispatch(new SetState(s1));
+    expect(p.saves).toHaveLength(0);
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    expect(p.saves).toHaveLength(1);
+    expect(p.saves[0].lastPersistedState).toBe(s0);
+    expect(p.saves[0].newState).toBe(s1);
+    await flush();
+    expect(done).toBe(false);
+    await p.finish(0);
+    await saving;
+    expect(store.getLastPersistedStateFromPersistor()).toBe(s1);
+    await store.persist();
+    store.dispatch(new SetState(s2));
+    expect(p.saves).toHaveLength(1);
+    await advance(throttle);
+    expect(p.saves[1].newState).toBe(s2);
+    await p.finish(1);
+  });
+
+Bdd(feature)
+  .scenario('store.persist waits for an automatic write without saving the same state twice.')
+  .given('The current state is already being written.')
+  .when('The app calls store.persist and the state stays unchanged.')
+  .then('The promise waits for the running write and no second write starts.')
+  .run(async () => {
+    const [s0, s1] = [new S(0), new S(1)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    await advance(throttle);
+    store.dispatch(new SetState(s1));
+    expect(p.saves).toHaveLength(1);
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    await flush();
+    expect(done).toBe(false);
+    expect(p.stored).toBe(s0);
+    await p.finish(0);
+    expect(done).toBe(true);
+    await saving;
+    expect(p.stored).toBe(s1);
+    await advance(throttle);
+    expect(p.saves).toHaveLength(1);
+  });
+
+Bdd(feature)
+  .scenario('store.persist skips a pending change that was undone during the write.')
+  .given('A is being saved and the current state is B.')
+  .when('The app calls store.persist and returns to A before the write finishes.')
+  .then('A is saved once and B is never written.')
+  .run(async () => {
+    const [s0, a, b] = [new S(0), new S(1), new S(2)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    await advance(throttle);
+    store.dispatch(new SetState(a));
+    store.dispatch(new SetState(b));
+    const saving = store.persist();
+    store.dispatch(new SetState(a));
+    await p.finish(0);
+    await advance(throttle);
+    expect(p.saves).toHaveLength(1);
+    expect(p.stored).toBe(a);
+    await saving;
+  });
+
+Bdd(feature)
+  .scenario('store.persist saves the latest state when the previous write finishes.')
+  .given('A is being saved and the current state is B.')
+  .when('The app calls store.persist and the state changes to C and then D before A finishes.')
+  .then('D is saved immediately after A, skipping B and C.')
+  .and('The promise resolves after D, even if E is waiting for the throttle.')
+  .run(async () => {
+    const [s0, a, b, c, d, e] = [0, 1, 2, 3, 4, 5].map(n => new S(n));
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    await advance(throttle);
+    store.dispatch(new SetState(a));
+    store.dispatch(new SetState(b));
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    store.dispatch(new SetState(c));
+    store.dispatch(new SetState(d));
+    expect(p.saves).toHaveLength(1);
+    expect(p.saves[0].newState).toBe(a);
+    await p.finish(0);
+    expect(done).toBe(false);
+    expect(p.saves).toHaveLength(2);
+    expect(p.saves[1].lastPersistedState).toBe(a);
+    expect(p.saves[1].newState).toBe(d);
+    store.dispatch(new SetState(e));
+    await p.finish(1);
+    expect(done).toBe(true);
+    await saving;
+    expect(p.stored).toBe(d);
+    await advance(throttle - 1);
+    expect(p.saves).toHaveLength(2);
+    await advance(1);
+    expect(p.saves).toHaveLength(3);
+    expect(p.saves[2].lastPersistedState).toBe(d);
+    expect(p.saves[2].newState).toBe(e);
+    await p.finish(2);
+    expect(p.stored).toBe(e);
+  });
+
+Bdd(feature)
+  .scenario('Concurrent calls to store.persist wait for the newest pending state.')
+  .given('An earlier write is still running and the state has changed again.')
+  .when('Two callers request a save and another change arrives before the first write ends.')
+  .then('Only one additional write starts, without waiting for the throttle, and both callers wait for it.')
+  .run(async () => {
+    const [s0, s1, s2, s3] = [new S(0), new S(1), new S(2), new S(3)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    await advance(throttle);
+    store.dispatch(new SetState(s1));
+    store.dispatch(new SetState(s2));
+    let finished = 0;
+    const requests = [store.persist(), store.persist()].map(save => save.then(() => finished++));
+    store.dispatch(new SetState(s3));
+    expect(p.saves).toHaveLength(1);
+    await p.finish(0);
+    expect(finished).toBe(0);
+    expect(p.saves[1].newState).toBe(s3);
+    await p.finish(1);
+    await Promise.all(requests);
+    await advance(throttle);
+    expect(p.saves).toHaveLength(2);
+    expect(finished).toBe(2);
+  });
+
+Bdd(feature)
+  .scenario('Continuous updates do not keep store.persist waiting for unrelated later writes.')
+  .given('A write is running without a throttle and the next change is pending.')
+  .when('The app calls store.persist and another change arrives during the next write.')
+  .then('The request finishes when the pending change has been saved.')
+  .run(async () => {
+    const [s0, s1, s2, s3] = [new S(0), new S(1), new S(2), new S(3)];
+    const p = new ControlledPersistor({ stored: s0 });
+    const store = await createStore(p, s0);
+    store.dispatch(new SetState(s1));
+    store.dispatch(new SetState(s2));
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    await p.finish(0);
+    expect(done).toBe(false);
+    store.dispatch(new SetState(s3));
+    await p.finish(1);
+    expect(done).toBe(true);
+    expect(p.stored).toBe(s2);
+    expect(p.saves[2].newState).toBe(s3);
+    await p.finish(2);
+    await saving;
+  });
+
+Bdd(feature)
+  .scenario('store.persist waits for startup and respects a pause and shutdown.')
+  .given('A store is still loading its saved state.')
+  .when('The app requests a save during startup, while paused and after shutdown.')
+  .then('No write overwrites the saved state or resumes persistence.')
+  .run(async () => {
+    const s0 = new S(0);
+    const p = new ControlledPersistor({ stored: s0, autoFinish: true });
+    p.readCanFinish = new Gate();
+    const store = new Store<S>({ initialState: new S(-1), persistor: p, logger: null });
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    await flush();
+    expect(done).toBe(false);
+    p.readCanFinish.open();
+    await saving;
+    expect(store.state).toBe(s0);
+    store.pausePersistor();
+    store.dispatch(new SetState(new S(1)));
+    await store.persist();
+    store.dispatch(new SetState(new S(2)));
+    await store.shutdown();
+    await store.persist();
+    expect(p.saves).toHaveLength(0);
+    const plain = new Store<S>({ initialState: s0, logger: null });
+    await expect(plain.persist()).resolves.toBeUndefined();
+  });
+
+Bdd(feature)
+  .scenario('Waiting for PersistAction does not wait for storage, but store.persist does.')
+  .given('A pending change and a slow persistor.')
+  .when('The app awaits dispatchAndWait with PersistAction and then calls store.persist.')
+  .then('The action finishes before the write, and store.persist waits for that same write.')
+  .run(async () => {
+    const [s0, s1] = [new S(0), new S(1)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const store = await createStore(p, s0);
+    store.dispatch(new SetState(s1));
+    await store.dispatchAndWait(new PersistAction<S>());
+    expect(p.stored).toBe(s0);
+    expect(p.saves).toHaveLength(1);
+    let done = false;
+    const saving = store.persist().then(() => { done = true; });
+    await flush();
+    expect(done).toBe(false);
+    await p.finish(0);
+    await saving;
+    expect(p.stored).toBe(s1);
+    expect(p.saves).toHaveLength(1);
+  });
+
+Bdd(feature)
+  .scenario('A failed write is reported once and both callers of store.persist can continue.')
+  .given('Two callers waiting for the same change to be saved.')
+  .when('The persistor fails.')
+  .then('Both promises resolve, the previous saved state is retained and a later call can retry.')
+  .run(async () => {
+    const [s0, s1] = [new S(0), new S(1)];
+    const p = new ControlledPersistor({ stored: s0, throttle });
+    const errors: unknown[] = [];
+    const store = new Store<S>({ initialState: s0, persistor: p, logger: null,
+      errorObserver: ({ error }) => { errors.push(error); return null; } });
+    await store.ready();
+    store.dispatch(new SetState(s1));
+    const requests = [store.persist(), store.persist()];
+    await p.fail(0);
+    await advance(throttle);
+    expect(p.saves).toHaveLength(1);
+    await Promise.all(requests);
+    expect(errors).toEqual([new Error('Save failed')]);
+    expect(store.getLastPersistedStateFromPersistor()).toBe(s0);
+    const retry = store.persist();
+    await p.finish(1);
+    await retry;
+    expect(p.stored).toBe(s1);
+  });
 
 Bdd(feature)
   .scenario('PersistAction saves the state right away, ignoring the throttle.')

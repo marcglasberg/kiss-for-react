@@ -2,6 +2,7 @@
 /* eslint-disable kiss-for-react/new-values-in-use-object */
 /* eslint-disable kiss-for-react/avoid-use-all-state */
 /* eslint-disable kiss-for-react/store-in-selector */
+/* eslint-disable kiss-for-react/no-fetch-in-component-or-hook */
 /* eslint-disable kiss-for-react/dispatch-in-render */
 /* eslint-disable kiss-for-react/dispatch-in-effect */
 /* eslint-disable kiss-for-react/store-state-in-render */
@@ -279,6 +280,21 @@ function SelectorsOnlyUseTheirParameter({ minimum }: { minimum: number }) {
   // OK: props and local values are fine too.
   const isBig = useSelect((s: State) => s.counter > minimum);
   return <p>{count} {isBig}</p>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// no-fetch-in-component-or-hook
+
+function UsersPage() {
+  useEffect(() => {
+    // kiss-for-react/no-fetch-in-component-or-hook
+    // (Move the request into LoadUser and dispatch it from useStoreEffect)
+    void fetch('/api/users');
+  }, []);
+
+  // OK: dispatch an action to load the data.
+  useStoreEffect({ onMount: store => store.dispatch(new LoadUser()) });
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------

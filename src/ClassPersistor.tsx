@@ -138,8 +138,9 @@ export class ClassPersistor<St> extends Persistor<St> {
    * Don't call it yourself: the store calls it once, when it's created, and if there is a
    * saved state, it replaces the store's initial-state. If the saved state can't be read
    * (for example, it's corrupted, or it has a class that is not in `classesToSerialize`),
-   * this throws. The store then logs the error, gives it to the `errorObserver`, deletes the
-   * saved state, and saves the initial-state instead. See `Persistor.readState`.
+   * this throws. At startup Kiss then calls `recoverState(error)`. Override it to
+   * restore a backup or repair the data. By default it returns null, so Kiss tries
+   * to delete the saved state and save the initial state. See `Persistor.recoverState`.
    */
   async readState(): Promise<St | null> {
 

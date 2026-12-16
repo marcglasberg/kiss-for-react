@@ -4,6 +4,7 @@
 /* eslint-disable kiss-for-react/prefer-readonly-collections */
 /* eslint-disable kiss-for-react/non-state-object-in-state */
 /* eslint-disable kiss-for-react/copy-missing-field */
+/* eslint-disable kiss-for-react/copy-missing-constructor-argument */
 /* eslint-disable kiss-for-react/event-name-suffix */
 /* eslint-disable kiss-for-react/event-not-spent-initially */
 /* eslint-disable kiss-for-react/missing-initial-state */
@@ -259,7 +260,13 @@ class Address {
 }
 
 class Preferences {
-  constructor(readonly language: string, readonly darkMode: boolean) {}
+  constructor(readonly language: string, readonly darkMode = false) {}
+
+  copyWith(changes: Partial<Preferences>) {
+    // kiss-for-react/copy-missing-constructor-argument
+    // (Missing darkMode resets it to false, even when only the language changed)
+    return new Preferences(changes.language ?? this.language);
+  }
 
   // kiss-for-react/copy-missing-field
   // (An object parameter, without `darkMode`. No quick fix for an object parameter)

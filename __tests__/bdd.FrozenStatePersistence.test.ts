@@ -4,6 +4,8 @@ import { ClassPersistor, KissAction, PersistAction, Store } from '../src';
 
 reporter(new FeatureFileReporter());
 
+// Disable automatic freezing in these stores so we can verify which properties
+// ClassPersistor restores as writable, sealed or frozen without help from the store.
 const feature = new Feature('Persisting frozen state classes');
 
 Bdd(feature)
@@ -79,6 +81,7 @@ Bdd(feature)
     await storage.saveWithStore(new FrozenCounterState(42));
 
     const store = new Store<FrozenCounterState>({
+      freezeState: false,
       initialState: new FrozenCounterState(0),
       persistor: storage.persistor(),
       logger: null,
@@ -525,7 +528,7 @@ class MemoryStorage {
 
   /** Creates a store with `initialState`, which saves it, and then disposes the store. */
   async saveWithStore<St>(initialState: St) {
-    const store = new Store<St>({ initialState, persistor: this.persistor<St>(), logger: null });
+    const store = new Store<St>({ initialState, freezeState: false, persistor: this.persistor<St>(), logger: null });
     try {
       await store.ready();
       expect(this.serialized).not.toBeNull();
@@ -542,6 +545,7 @@ class MemoryStorage {
     const errors: unknown[] = [];
     const store = new Store<St>({
       initialState,
+      freezeState: false,
       persistor: this.persistor<St>(),
       errorObserver: ({ error }) => {
         errors.push(error);
@@ -573,6 +577,7 @@ async function checkRestart(StateClass: new (counter?: number) => ReadonlyCounte
   };
 
   const original = new Store({
+    freezeState: false,
     initialState: new StateClass(42),
     persistor: createPersistor(),
     errorObserver,
@@ -588,6 +593,7 @@ async function checkRestart(StateClass: new (counter?: number) => ReadonlyCounte
   }
 
   const restarted = new Store({
+    freezeState: false,
     initialState: new StateClass(0),
     persistor: createPersistor(),
     errorObserver,

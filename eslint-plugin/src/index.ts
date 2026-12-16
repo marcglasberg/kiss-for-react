@@ -19,6 +19,7 @@ import avoidUseAllState from './rules/avoidUseAllState.js';
 import avoidWrapReduce from './rules/avoidWrapReduce.js';
 import conditionalStatusHook from './rules/conditionalStatusHook.js';
 import copyMissingField from './rules/copyMissingField.js';
+import copyMissingConstructorArgument from './rules/copyMissingConstructorArgument.js';
 import debugObserverInRelease from './rules/debugObserverInRelease.js';
 import dependenciesCastInAction from './rules/dependenciesCastInAction.js';
 import dispatchAndWaitUnlimitedRetries from './rules/dispatchAndWaitUnlimitedRetries.js';
@@ -42,6 +43,7 @@ import missingStateClass from './rules/missingStateClass.js';
 import missingKeyParams from './rules/missingKeyParams.js';
 import missingSuperInOverride from './rules/missingSuperInOverride.js';
 import newValuesInUseObject from './rules/newValuesInUseObject.js';
+import noFetchInComponentOrHook from './rules/noFetchInComponentOrHook.js';
 import noNewObjectInUseSelect from './rules/noNewObjectInUseSelect.js';
 import noStateMutation from './rules/noStateMutation.js';
 import nonStateObjectInState from './rules/nonStateObjectInState.js';
@@ -78,6 +80,7 @@ const rules = {
   'new-values-in-use-object': newValuesInUseObject,
   'avoid-use-all-state': avoidUseAllState,
   'store-in-selector': storeInSelector,
+  'no-fetch-in-component-or-hook': noFetchInComponentOrHook,
   'dispatch-in-render': dispatchInRender,
   'store-state-in-render': storeStateInRender,
   'then-on-dispatch-and-wait': thenOnDispatchAndWait,
@@ -116,6 +119,7 @@ const rules = {
   'prefer-readonly-collections': preferReadonlyCollections,
   'non-state-object-in-state': nonStateObjectInState,
   'copy-missing-field': copyMissingField,
+  'copy-missing-constructor-argument': copyMissingConstructorArgument,
   'event-name-suffix': eventNameSuffix,
   'event-not-spent-initially': eventNotSpentInitially,
   'missing-initial-state': missingInitialState,
@@ -154,7 +158,7 @@ const plugin = {
  * export default [kiss.configs.recommended];
  * ```
  *
- * The opt-in rules are not in it, including `missing-state-class` and `prefer-function-actions`.
+ * The opt-in rules are not in it, including `missing-state-class`, `no-fetch-in-component-or-hook` and `prefer-function-actions`.
  * Disable `prefer-class-actions` before enabling `prefer-function-actions`.
  * Turn the other opt-in rules on yourself, if you want them:
  * `avoid-abort-dispatch`, `avoid-wrap-reduce`, `missing-key-params`, `missing-type-name`, `missing-initial-state`, `route-in-state`, `error-observer-without-environment`, `action-name-ends-with-action`, `action-name-ends-with-underscore-action`, `action-name-without-action`, `action-file-name-ends-with-action`, `action-file-name-starts-with-action`.
@@ -206,6 +210,7 @@ plugin.configs.recommended = {
     'kiss-for-react/prefer-readonly-collections': 'warn',
     'kiss-for-react/non-state-object-in-state': 'warn',
     'kiss-for-react/copy-missing-field': 'warn',
+    'kiss-for-react/copy-missing-constructor-argument': 'warn',
     'kiss-for-react/event-name-suffix': 'warn',
     'kiss-for-react/event-not-spent-initially': 'warn',
     'kiss-for-react/user-exception-outside-action': 'warn',

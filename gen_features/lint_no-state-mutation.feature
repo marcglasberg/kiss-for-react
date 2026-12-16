@@ -1,5 +1,64 @@
 Feature: Lint: no-state-mutation
 
+  Scenario Outline: A state method can change temporary values returned by its getters.
+    Given A class stores a list and exposes a new list and a new object through getters.
+    When A method edits the temporary values and the stored list.
+    Then Only the change to the stored list is reported, with or without type information.
+    Examples: 
+      | Types |
+      | true  |
+      | false |
+
+  Scenario: Ambiguous method calls are allowed when the receiver could be a temporary or a custom object.
+    Given A state class has a private getter, an unknown list implementation and a stored date.
+    When A method edits a temporary date, calls sort on the list and changes the saved date.
+    Then Only the write to the stored date is reported with type information.
+
+  Scenario: A getter in another file can return a temporary date.
+    Given A state has a stored date and a getter that can return a copy.
+    When A reducer and a selector change dates, directly and through local variables.
+    Then Only changes to the stored date are reported.
+
+  Scenario: Destructuring can create local copies and fallback values.
+    Given A state has a list, a counter and an optional date.
+    When A state method changes rest copies, a fallback date and a stored element.
+    Then Only the change to the stored element is reported.
+
+  Scenario: Unrelated callbacks and fresh iteration results can be modified.
+    Given An application has its own waitCondition and a state map.
+    When Code changes a temporary callback argument, a map entry pair and a stored value.
+    Then Only the change to the stored value is reported.
+
+  Scenario: Changing dates and URL parameters in the state is an error even when freezing cannot prevent it.
+    Given An action reads dates and a URL from the current and initial states.
+    When The action changes the dates and the URL parameters.
+    Then With type information, the rule reports each change and ignores reads.
+
+  Scenario: Writing to binary data shared with the state is an error.
+    Given The state contains typed arrays, buffers and a data view.
+    When A selector writes to the data directly or through a shared view.
+    Then The rule reports the writes and ignores changes to copies.
+
+  Scenario: Changes through map and set callbacks also affect the state.
+    Given The state contains dates in maps and sets, including a weak map.
+    When A state method changes the collection entries or inserts missing keys.
+    Then The rule reports changes to keys, values and the collections themselves.
+
+  Scenario: A callback can change a local copy after reading a date from the state.
+    Given A map holds dates and a weak set tracks objects in the state.
+    When A callback modifies the original date and then a copy assigned to the same parameter.
+    Then The rule reports only the original date change and the write to the weak set.
+
+  Scenario: Atomic writes to a shared state array are errors, but atomic reads are allowed.
+    Given A state has an integer array backed by shared memory.
+    When An action uses Atomics to read, write and notify, and also writes to a copy.
+    Then Only the two writes to the state are reported.
+
+  Scenario: Copies and unrelated methods with the same names are allowed.
+    Given A state has a date, a URL and immutable objects with methods named like built-in mutators.
+    When An action changes copies, reads state and calls the immutable methods.
+    Then The rule reports no changes to the state, with or without type information.
+
   Scenario Outline: Changing this.state in place in an action is an error.
     Given An action whose reducer changes this.state in place.
     When The code is linted, with or without type information.

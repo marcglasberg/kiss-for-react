@@ -143,6 +143,57 @@ Feature: Persistence process
     Then The newest state is not saved right away.
     And It is saved when the throttle, counted from the start of the last save, is over.
 
+  Scenario: store.persist does nothing when the current state is already saved.
+    Given The store has loaded its saved state and there are no pending writes.
+    When The app calls store.persist twice and the throttle interval expires.
+    Then Neither call starts or schedules a write.
+
+  Scenario: store.persist starts a pending save immediately and waits for it without pausing.
+    Given A state change waiting for the throttle.
+    When The app calls store.persist and then changes the state after the save.
+    Then The promise resolves only after the write and later changes are saved normally.
+
+  Scenario: store.persist waits for an automatic write without saving the same state twice.
+    Given The current state is already being written.
+    When The app calls store.persist and the state stays unchanged.
+    Then The promise waits for the running write and no second write starts.
+
+  Scenario: store.persist skips a pending change that was undone during the write.
+    Given A is being saved and the current state is B.
+    When The app calls store.persist and returns to A before the write finishes.
+    Then A is saved once and B is never written.
+
+  Scenario: store.persist saves the latest state when the previous write finishes.
+    Given A is being saved and the current state is B.
+    When The app calls store.persist and the state changes to C and then D before A finishes.
+    Then D is saved immediately after A, skipping B and C.
+    And The promise resolves after D, even if E is waiting for the throttle.
+
+  Scenario: Concurrent calls to store.persist wait for the newest pending state.
+    Given An earlier write is still running and the state has changed again.
+    When Two callers request a save and another change arrives before the first write ends.
+    Then Only one additional write starts, without waiting for the throttle, and both callers wait for it.
+
+  Scenario: Continuous updates do not keep store.persist waiting for unrelated later writes.
+    Given A write is running without a throttle and the next change is pending.
+    When The app calls store.persist and another change arrives during the next write.
+    Then The request finishes when the pending change has been saved.
+
+  Scenario: store.persist waits for startup and respects a pause and shutdown.
+    Given A store is still loading its saved state.
+    When The app requests a save during startup, while paused and after shutdown.
+    Then No write overwrites the saved state or resumes persistence.
+
+  Scenario: Waiting for PersistAction does not wait for storage, but store.persist does.
+    Given A pending change and a slow persistor.
+    When The app awaits dispatchAndWait with PersistAction and then calls store.persist.
+    Then The action finishes before the write, and store.persist waits for that same write.
+
+  Scenario: A failed write is reported once and both callers of store.persist can continue.
+    Given Two callers waiting for the same change to be saved.
+    When The persistor fails.
+    Then Both promises resolve, the previous saved state is retained and a later call can retry.
+
   Scenario: PersistAction saves the state right away, ignoring the throttle.
     Given A persistor with a throttle.
     And The state changed, and is waiting for the throttle.

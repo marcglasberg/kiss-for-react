@@ -7,6 +7,7 @@ import AnotherClassA from './fixture/other/ClassA';
 import ClassB from './fixture/ClassB';
 import ClassC from './fixture/ClassC';
 import Person from './fixture/Person';
+import { StoreException } from '../../../src/StoreException';
 import {
   deserializeFromParsedObj,
   deserializeFromParsedObjWithClassMapping,
@@ -75,16 +76,12 @@ describe('Test getClassMappingFromClassArray', () => {
     });
   });
 
-  test('not display warning if duplicate class definition is passed', () => {
-    const warn = jest.spyOn(global.console, 'warn');
-    getClassMappingFromClassArray([ClassA, ClassB, ClassA]);
-    expect(warn).not.toHaveBeenCalled();
+  test('accepts the same class more than once', () => {
+    expect(getClassMappingFromClassArray([ClassA, ClassB, ClassA])).toStrictEqual({ ClassA, ClassB });
   });
 
-  test('can display warning if class definition with the same name are passed', () => {
-    const warn = jest.spyOn(global.console, 'warn');
-    getClassMappingFromClassArray([ClassA, ClassB, AnotherClassA]);
-    expect(warn).toHaveBeenCalled();
+  test('rejects different classes with the same saved name', () => {
+    expect(() => getClassMappingFromClassArray([ClassA, ClassB, AnotherClassA])).toThrow(StoreException);
   });
 });
 

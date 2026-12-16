@@ -2,16 +2,32 @@ import { isFunctionActionDefinition } from '../functionActions.js';
 import { AST_NODE_TYPES, ASTUtils, TSESLint, TSESTree } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 import { asyncReducerOf } from './asyncReducers.js';
-import { createRule, getTypeInfo, isFunction, isKissActionClass, kissImportName, returnedExpressions, TypeInfo, intrinsicName } from '../utils.js';
+import { createRule, getTypeInfo, isFunction, isKissActionClass, kissImportName, memberName, returnedExpressions, TypeInfo } from '../utils.js';
 import { ClassNode, isKissStoreType, isStateClass } from '../stateClasses.js';
 
 type Context = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
 type Variable = TSESLint.Scope.Variable;
 type FunctionNode = TSESTree.ArrowFunctionExpression | TSESTree.FunctionExpression | TSESTree.FunctionDeclaration;
 
-const ARRAY_MUTATORS = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
-const MAP_MUTATORS = new Set(['set', 'delete', 'clear']);
-const SET_MUTATORS = new Set(['add', 'delete', 'clear']);
+// ts.SymbolFlags.GetAccessor. TypeScript is an optional dependency.
+const GET_ACCESSOR = 32768;
+
+const MUTATORS = {
+  array: new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']),
+  map: new Set(['set', 'delete', 'clear', 'getOrInsert', 'getOrInsertComputed']),
+  set: new Set(['add', 'delete', 'clear']),
+  date: new Set(['setTime', 'setYear', ...['FullYear', 'Month', 'Date', 'Hours', 'Minutes', 'Seconds', 'Milliseconds']
+    .flatMap(part => ['set' + part, 'setUTC' + part])]),
+  params: new Set(['append', 'delete', 'set', 'sort']),
+  typedArray: new Set(['set', 'setFromBase64', 'setFromHex', 'copyWithin', 'fill', 'reverse', 'sort']),
+  dataView: new Set(['setInt8', 'setInt16', 'setInt32', 'setUint8', 'setUint16', 'setUint32',
+    'setBigInt64', 'setBigUint64', 'setFloat16', 'setFloat32', 'setFloat64']),
+  buffer: new Set(['resize', 'transfer', 'transferToFixedLength', 'grow']),
+};
+type Kind = keyof typeof MUTATORS | 'other' | 'unknown';
+const MUTATOR_NAMES = new Set(Object.values(MUTATORS).flatMap(methods => [...methods]));
+const ATOMIC_WRITES = new Set(['add', 'and', 'compareExchange', 'exchange', 'or', 'store', 'sub', 'xor']);
+const TYPED_ARRAY = /^(?:(?:Int|Uint)(?:8|16|32)|Uint8Clamped|BigInt64|BigUint64|Float(?:16|32|64))Array$/;
 
 /** The methods that return a new array, instead of changing it. */
 const NON_MUTATING: Record<string, string> = {sort: 'toSorted', reverse: 'toReversed', splice: 'toSpliced'};
@@ -37,13 +53,13 @@ const ELEMENT_METHODS = new Set(['at', 'get', 'find', 'findLast']);
  * functions returned by async reducers, of the selectors of `useSelect`, `useSelector` and `useObject`, of the
  * conditions of `waitCondition`, `dispatchWhen` and `useDispatchWhen`, and of the function of
  * `UpdateStateAction`, and the state from `useAllState`. Reports assignments (`=`, `+=`,
- * `++`, `delete`), `Object.assign`, and the mutating methods of arrays, maps and sets.
+ * `++`, `delete`), `Object.assign`, and mutating methods of built-in types.
  *
  * Without type information, only the paths that start at the state are checked, like
  * `this.state.items.push(x)`, and the methods of maps and sets are not checked (since state
  * classes often have methods called `add` or `set` that return a new state). With type
  * information, it also follows variables, like `const items = this.state.items`, and only
- * reports the methods of real arrays, maps and sets.
+ * reports known mutators for the receiver's type.
  *
  * Also checks `this` in instance methods, accessors and function fields of automatically
  * detected or `@stateClass` state classes. Arrow callbacks retain the instance's `this`;
@@ -108,19 +124,23 @@ export default createRule({
           return;
         }
 
-        if (!ARRAY_MUTATORS.has(method) && !MAP_MUTATORS.has(method) && !SET_MUTATORS.has(method)) return;
+        if (typeInfo && callee.object.type === AST_NODE_TYPES.Identifier && callee.object.name === 'Atomics' &&
+          ATOMIC_WRITES.has(method) && isGlobal(callee.object, context)) {
+          const target = node.arguments[0];
+          if (target && analysis.isState(target) && analysis.kindOf(target) === 'typedArray')
+            context.report({node: callee, messageId: 'method', data: {method: 'Atomics.' + method, hint: ''}});
+          return;
+        }
+
+        if (!MUTATOR_NAMES.has(method)) return;
         if (!analysis.isState(callee.object)) return;
 
-        const kind = analysis.collectionKind(callee.object);
-        const isMutator = kind === 'array' ? ARRAY_MUTATORS.has(method)
-          : kind === 'map' ? MAP_MUTATORS.has(method)
-            : kind === 'set' ? SET_MUTATORS.has(method)
-              // Unknown type: only the array methods, since state classes often have `add` or `set` methods.
-              : kind === 'unknown' ? ARRAY_MUTATORS.has(method) : false;
-        if (!isMutator) return;
+        const kind = analysis.kindOf(callee.object);
+        // Preserve the array checks in untyped code. Never infer a Date, Map, etc. from a method name.
+        if (kind === 'other' || !MUTATORS[kind === 'unknown' ? 'array' : kind].has(method)) return;
 
         // `sort` and `reverse` have versions that return a new array, when the result is used.
-        const alternative = NON_MUTATING[method];
+        const alternative = kind === 'array' || kind === 'unknown' ? NON_MUTATING[method] : undefined;
         const canSuggest = !!alternative && kind === 'array' && typeInfo !== null &&
           node.parent.type !== AST_NODE_TYPES.ExpressionStatement &&
           analysis.hasProperty(callee.object, alternative) && !callee.computed;
@@ -190,49 +210,99 @@ class StateAnalysis {
     if (node.type === AST_NODE_TYPES.ThisExpression) return this.isStateThis(node);
     if (node.type === AST_NODE_TYPES.Identifier) {
       const variable = ASTUtils.findVariable(this.context.sourceCode.getScope(node), node.name);
-      return !!variable && this.isStateVariable(variable);
+      if (!variable || !this.isStateVariable(variable)) return false;
+      // After a reassignment the parameter or local may refer to a copy. Earlier reads
+      // still refer to the original state, so this check depends on the use site.
+      return !variable.references.some(ref => ref.isWrite() && !ref.init && ref.identifier.range[0] < node.range[0]);
     }
     if (node.type === AST_NODE_TYPES.MemberExpression) {
       const name = propertyName(node);
-      // `this.state` and `this.initialState` in an action.
-      if (node.object.type === AST_NODE_TYPES.ThisExpression) {
-        return this.isStateThis(node.object) ||
-          ((name === 'state' || name === 'initialState') && !node.computed && this.isActionThis(node.object));
+      // The Kiss getters are known state roots. Other getters may return fresh objects.
+      if ((name === 'state' || name === 'initialState') && node.object.type === AST_NODE_TYPES.ThisExpression &&
+        this.isActionThis(node.object)) return true;
+      if (name === 'state' && this.typeInfo && isKissStoreType(this.typeOf(node.object))) return true;
+      if (!this.isState(node.object)) return false;
+      if (this.typeInfo && node.property.type === AST_NODE_TYPES.PrivateIdentifier) {
+        const {checker, services} = this.typeInfo;
+        const symbol = checker.getSymbolAtLocation(services.esTreeNodeToTSNodeMap.get(node.property));
+        return !!symbol && !(symbol.flags & GET_ACCESSOR);
       }
-      // `store.state`, with type information.
-      if (name === 'state' && !node.computed && this.typeInfo && isKissStoreType(this.typeOf(node.object))) return true;
-      return this.isState(node.object);
+      return !this.isGetter(node.object, name);
     }
-    // `this.state.items.at(0)`, or `this.state.users.get(id)`, with type information.
+    // A view constructed over the state's buffer shares its bytes. Constructing a typed
+    // array from another typed array copies the bytes instead.
+    if (node.type === AST_NODE_TYPES.NewExpression && this.typeInfo) {
+      const source = node.arguments[0];
+      if (!source || !this.isState(source) || this.kindOf(source) !== 'buffer') return false;
+      const kind = this.kindOf(node);
+      return kind === 'typedArray' || kind === 'dataView';
+    }
+    // `this.state.items.at(0)`, `this.state.users.get(id)`, or a shared typed array view.
     if (node.type === AST_NODE_TYPES.CallExpression && this.typeInfo) {
       const callee = unwrapExpression(node.callee);
       if (callee.type !== AST_NODE_TYPES.MemberExpression) return false;
       const method = propertyName(callee);
-      if (!method || !ELEMENT_METHODS.has(method) || !this.isState(callee.object)) return false;
-      const kind = this.collectionKind(callee.object);
-      return kind === 'array' || (kind === 'map' && method === 'get');
+      if (!method || !(ELEMENT_METHODS.has(method) || method === 'subarray') || !this.isState(callee.object)) return false;
+      const kind = this.kindOf(callee.object);
+      if (method === 'subarray') return kind === 'typedArray';
+      return method === 'get' ? kind === 'map' : kind === 'array';
     }
     return false;
   }
 
-  /**
-   * The kind of collection of the expression: with type information, `array`, `map`, `set`, or
-   * `other` (not a collection); without it, `unknown`.
-   */
-  collectionKind(expression: TSESTree.Node): 'array' | 'map' | 'set' | 'other' | 'unknown' {
+  private isGetter(object: TSESTree.Node, name: string | null): boolean {
+    if (!name) return false;
+    if (this.typeInfo) {
+      const type = this.typeInfo.checker.getNonNullableType(this.typeOf(object));
+      const members = type.isUnion() ? type.types : [type];
+      return members.some(member => ((member.getProperty(name)?.flags ?? 0) & GET_ACCESSOR) !== 0);
+    }
+    // Without a type checker we can still recognize getters declared on this class.
+    if (object.type !== AST_NODE_TYPES.ThisExpression) return false;
+    for (let current: TSESTree.Node | undefined = object.parent; current; current = current.parent) {
+      if (current.type === AST_NODE_TYPES.ClassBody)
+        return current.body.some(m => m.type === AST_NODE_TYPES.MethodDefinition && m.kind === 'get' &&
+          !m.static && memberName(m) === name);
+    }
+    return false;
+  }
+
+  // A rest binding creates a new object or array. A default value or a getter can
+  // also produce a copy. Stop at the binding itself, before the surrounding function.
+  private mayBindCopy(name: TSESTree.Identifier): boolean {
+    for (let node: TSESTree.Node = name.parent; ; node = node.parent) {
+      if (node.type === AST_NODE_TYPES.RestElement || node.type === AST_NODE_TYPES.AssignmentPattern) return true;
+      if (node.type === AST_NODE_TYPES.Property && node.parent.type === AST_NODE_TYPES.ObjectPattern) {
+        if (this.isGetter(node.parent, memberName(node))) return true;
+      } else if (node.type !== AST_NODE_TYPES.ObjectPattern && node.type !== AST_NODE_TYPES.ArrayPattern) return false;
+    }
+  }
+
+  /** All non-null members of a union must agree. A user-defined Date can have a pure setTime. */
+  kindOf(expression: TSESTree.Node): Kind {
     if (!this.typeInfo) return 'unknown';
-    const {checker} = this.typeInfo;
+    const {checker, services} = this.typeInfo;
     const type = checker.getNonNullableType(this.typeOf(expression));
-    if (intrinsicName(type) === 'any') return 'unknown';
-    const kinds = new Set((type.isUnion() ? type.types : [type]).map((member) => {
+    const kinds = new Set((type.isUnion() ? type.types : [type]).map((member): Kind => {
       if (checker.isArrayType(member) || checker.isTupleType(member)) return 'array';
-      const name = member.getSymbol()?.getName();
-      const isLibrary = !!member.getSymbol()?.getDeclarations()?.every((d) => d.getSourceFile().isDeclarationFile);
-      if (isLibrary && (name === 'Map' || name === 'WeakMap')) return 'map';
-      if (isLibrary && (name === 'Set' || name === 'WeakSet')) return 'set';
-      return 'other';
+      const symbol = member.getSymbol();
+      const name = symbol?.getName();
+      if (!name || !symbol?.getDeclarations()?.some(d => {
+        const file = d.getSourceFile();
+        return services.program.isSourceFileDefaultLibrary(file) ||
+          (name === 'URLSearchParams' && /[/\\]@types[/\\]node[/\\]url\.d\.ts$/.test(file.fileName));
+      })) return 'other';
+      switch (name) {
+        case 'Map': case 'ReadonlyMap': case 'WeakMap': return 'map';
+        case 'Set': case 'ReadonlySet': case 'WeakSet': return 'set';
+        case 'Date': return 'date';
+        case 'URLSearchParams': return 'params';
+        case 'ArrayBuffer': case 'SharedArrayBuffer': return 'buffer';
+        case 'DataView': return 'dataView';
+        default: return TYPED_ARRAY.test(name) ? 'typedArray' : 'other';
+      }
     }));
-    return kinds.size === 1 ? [...kinds][0] as 'array' | 'map' | 'set' | 'other' : 'other';
+    return kinds.size === 1 ? [...kinds][0] : 'other';
   }
 
   hasProperty(expression: TSESTree.Node, name: string): boolean {
@@ -306,26 +376,29 @@ class StateAnalysis {
 
   private computeIsStateVariable(variable: Variable): boolean {
     const def = variable.defs[0];
-    if (!def || variable.defs.length > 1) return false;
+    if (!def || variable.defs.length > 1 || def.name.type !== AST_NODE_TYPES.Identifier ||
+      this.mayBindCopy(def.name)) return false;
 
     // The first parameter of a function that gets the state, like `(state: State) => state.items`.
     if (def.type === 'Parameter') {
       const fn = def.node as FunctionNode;
       if (!isFunction(fn) || fn.params.length === 0) return false;
-      const first = fn.params[0];
-      if (def.name.range[0] < first.range[0] || def.name.range[1] > first.range[1]) return false;
-      return this.isStateFunction(fn);
+      const index = fn.params.findIndex(p => def.name.range[0] >= p.range[0] && def.name.range[1] <= p.range[1]);
+      if (index === 0) return this.isStateFunction(fn);
+      return this.isIterationParameter(fn, index);
     }
 
     if (def.type !== 'Variable' || def.node.type !== AST_NODE_TYPES.VariableDeclarator) return false;
-    // Only variables that are never assigned again.
-    if (variable.references.some((reference) => reference.isWrite() && !reference.init)) return false;
     const declarator = def.node;
     const declaration = declarator.parent as TSESTree.VariableDeclaration;
 
     // `for (const item of this.state.items)`, with type information.
     if (declaration.parent?.type === AST_NODE_TYPES.ForOfStatement && declaration.parent.left === declaration) {
-      return !!this.typeInfo && this.isState(declaration.parent.right);
+      const source = declaration.parent.right;
+      if (!this.typeInfo || !this.isState(source)) return false;
+      const kind = this.kindOf(source);
+      // Map iteration creates a fresh [key, value] pair. Its elements can belong to the state.
+      return kind === 'array' || kind === 'set' || (kind === 'map' && declarator.id.type === AST_NODE_TYPES.ArrayPattern);
     }
     if (!declarator.init) return false;
     const init = unwrapExpression(declarator.init);
@@ -345,6 +418,21 @@ class StateAnalysis {
 
     // `const items = this.state.items`, or `const { items } = this.state`, with type information.
     return !!this.typeInfo && this.isState(init);
+  }
+
+  // Map.forEach passes value, key and map. Set.forEach passes the element twice and
+  // the set. Array callbacks pass an index as the second argument, not a state value.
+  private isIterationParameter(fn: FunctionNode, index: number): boolean {
+    const call = fn.parent;
+    if (!this.typeInfo || index < 0 || index > 2 || call?.type !== AST_NODE_TYPES.CallExpression ||
+      call.arguments[0] !== fn) return false;
+    const callee = unwrapExpression(call.callee);
+    if (callee.type !== AST_NODE_TYPES.MemberExpression) return false;
+    const method = propertyName(callee);
+    if (!method || !ITERATION_METHODS.has(method) || !this.isState(callee.object)) return false;
+    const kind = this.kindOf(callee.object);
+    if (kind === 'array') return index !== 1;
+    return method === 'forEach' && (kind === 'map' || kind === 'set');
   }
 
   /** True if the function gets the state as its first parameter. */
@@ -367,16 +455,17 @@ class StateAnalysis {
       const kissName = kissImportName(parent.callee, this.context);
       if ((kissName === 'useSelect' || kissName === 'useSelector' || kissName === 'useObject') && index === 0) return true;
       const name = calleeName(parent.callee);
-      if (name === 'waitCondition' && index === 0) return true;
-      if (index === 1 && (name === 'dispatchWhen' || this.isUseDispatchWhenResult(parent.callee))) return true;
-
-      // `this.state.items.forEach((item) => ...)`, with type information.
-      if (this.typeInfo && index === 0) {
+      if (index === 1 && this.isUseDispatchWhenResult(parent.callee)) return true;
+      if ((name === 'waitCondition' && index === 0) || (name === 'dispatchWhen' && index === 1)) {
         const callee = unwrapExpression(parent.callee);
-        if (callee.type === AST_NODE_TYPES.MemberExpression && ITERATION_METHODS.has(propertyName(callee) ?? '') &&
-          this.isState(callee.object) && this.collectionKind(callee.object) === 'array') return true;
+        if (callee.type !== AST_NODE_TYPES.MemberExpression) return false;
+        const receiver = callee.object;
+        if (receiver.type === AST_NODE_TYPES.ThisExpression) return this.isActionThis(receiver);
+        return this.typeInfo ? isKissStoreType(this.typeOf(receiver)) :
+          receiver.type === AST_NODE_TYPES.Identifier && receiver.name === 'store';
       }
-      return false;
+
+      return this.isIterationParameter(fn, 0);
     }
 
     // `new UpdateStateAction((state: State) => ...)`

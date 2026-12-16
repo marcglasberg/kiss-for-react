@@ -235,6 +235,7 @@ directories.
 - [`new-values-in-use-object`](#new-values-in-use-object) warning
 - [`avoid-use-all-state`](#avoid-use-all-state) warning
 - [`store-in-selector`](#store-in-selector) error
+- [`no-fetch-in-component-or-hook`](#no-fetch-in-component-or-hook) opt-in warning
 - [`dispatch-in-render`](#dispatch-in-render) warning
 - [`store-state-in-render`](#store-state-in-render) warning
 - [`then-on-dispatch-and-wait`](#then-on-dispatch-and-wait) warning
@@ -252,6 +253,8 @@ directories.
 
 - [`prefer-class-actions`](#prefer-class-actions) warning
 - [`prefer-function-actions`](#prefer-function-actions) opt-in warning
+- [`function-action-return-types`](#function-action-return-types) warning
+- [`function-action-definition`](#function-action-definition) error
 - [`async-after`](#async-after) error
 - [`after-throws`](#after-throws) warning
 - [`missing-super-in-override`](#missing-super-in-override) error
@@ -291,6 +294,7 @@ directories.
 - [`prefer-readonly-collections`](#prefer-readonly-collections) warning
 - [`non-state-object-in-state`](#non-state-object-in-state) warning
 - [`copy-missing-field`](#copy-missing-field) warning
+- [`copy-missing-constructor-argument`](#copy-missing-constructor-argument) warning
 - [`event-name-suffix`](#event-name-suffix) warning
 - [`event-not-spent-initially`](#event-not-spent-initially) warning
 - [`missing-initial-state`](#missing-initial-state) opt-in warning
@@ -323,7 +327,8 @@ directories.
 ### no-new-object-in-use-select
 
 An error for `useSelect` (or `useSelector`) with a selector that returns a new object or
-array:
+array. This prevents unnecessary component re-renders when unrelated parts of the state
+change.
 
 ```tsx
 const user = useSelect((state: State) => ({ name: state.name, age: state.age })); // Error
@@ -350,8 +355,9 @@ only use of `useSelect`, it's replaced with `useObject` in the import. Not offer
 ### new-values-in-use-object
 
 A warning for a `useObject` whose selector creates new values inside the object, array, `Map`
-or `Set` it returns, like `state.items.filter(...)`, `state.items.map(...)`, `{ ...state.user }`, `[]`, or
-a function:
+or `Set` it returns, like `state.items.filter(...)`, `state.items.map(...)`,
+`{ ...state.user }`, `[]`, or a function. This prevents a single new reference from triggering
+a re-render when the selected values are unchanged.
 
 ```tsx
 const data = useObject((state: State) => ({ done: state.items.filter((i) => i.done) })); // Warning
@@ -377,8 +383,9 @@ doesn't compile.
 
 ### avoid-use-all-state
 
-A warning for `useAllState()`, and for `useSelect((state) => state)`, which re-render the
-component on every state change, even when the parts it uses didn't change:
+A warning for `useAllState()` and `useSelect((state) => state)`, which subscribe to every
+state change. Selecting only the fields a component uses lets it skip renders when other
+fields change.
 
 ```tsx
 const state = useAllState<State>();                         // Warning
@@ -417,7 +424,8 @@ or when a new name is already used.
 
 An error for a selector of `useSelect`, `useSelector` or `useObject`, or a condition of
 `waitCondition`, `dispatchWhen` or `useDispatchWhen`, that dispatches, or reads the state from
-somewhere other than its parameter:
+somewhere other than its parameter. This helps prevent repeated side effects and decisions
+based on stale state.
 
 ```tsx
 const state = useAllState<State>();
@@ -449,10 +457,55 @@ another variable hides its name there.
 
 ---
 
+### no-fetch-in-component-or-hook
+
+An opt-in warning for direct `fetch` and Axios requests in React components and custom
+hooks. This includes effects, event handlers and other callbacks defined inside them,
+even in files that don't import Kiss.
+
+Move the request into a Kiss action or a service the action calls. This lets every
+component that dispatches the action share its loading, retry and error handling.
+
+```js
+// In the rules of your ESLint config
+'kiss-for-react/no-fetch-in-component-or-hook': 'warn',
+```
+
+```tsx
+function UserPage() {
+  useEffect(() => {
+    void fetch('/api/users'); // Warning
+  }, []);
+
+  return <button onClick={() => axios.get('/api/users')}>Reload</button>; // Warning
+}
+```
+
+If `LoadUsers` loads the users, dispatch it on mount and when the user clicks the button.
+
+```tsx
+function UserPage() {
+  const dispatch = useDispatch();
+  useStoreEffect({ onMount: store => store.dispatch(new LoadUsers()) });
+  return <button onClick={() => dispatch(new LoadUsers())}>Reload</button>;
+}
+```
+
+You can still use `useEffect` for UI work like focusing an input. Enable this rule
+in the files where you want actions to handle network requests.
+
+The rule recognizes the global `fetch`, including `window.fetch` and `globalThis.fetch`,
+and requests like `axios(config)`, `axios.get()` and `axios.post()`. It recognizes Axios
+default imports under any name and local `const` clients created with `axios.create()`.
+It doesn't follow calls into separate functions or clients imported from your own modules.
+There's no automatic fix because the action and its state changes depend on your app.
+
+---
+
 ### dispatch-in-render
 
-A warning for a dispatch that runs while a component renders. It dispatches again on every
-render, and loops forever when the action changes the state:
+A warning for a dispatch that runs while a component renders. This helps prevent infinite
+render loops when the dispatched action changes state.
 
 ```tsx
 function User() {
@@ -479,8 +532,8 @@ parameters typed `Store<...>`. With
 
 ### store-state-in-render
 
-A warning for reading `store.state` while a component renders. It reads the state once, and
-the component doesn't re-render when the state changes:
+A warning for reading `store.state` while a component renders. This check helps prevent the UI
+from showing stale data because a direct read doesn't subscribe the component to changes.
 
 ```tsx
 import { store } from './store';
@@ -514,7 +567,9 @@ component or a hook).
 
 A warning for `.then(...)` on the promise returned by `dispatchAndWait`, when the callback
 ignores the status. When the action fails with a `UserException` (which is shown to the user),
-or is aborted, the promise still resolves, so the callback runs anyway:
+or is aborted, the promise still resolves, so the callback runs anyway. Checking
+`status.isCompletedOk` helps prevent the app from closing a form or showing a success message
+after a failed save.
 
 ```ts
 dispatchAndWait(new SaveUser()).then(() => navigate('/home'));    // Warning
@@ -536,9 +591,9 @@ the `status` parameter if needed.
 
 ### conditional-status-hook
 
-An error for `useIsWaiting`, `useIsFailed` or `useExceptionFor` called after `||`, `&&` or `??`,
-or in a branch of `? :`. Then the hook is not called in every render, which breaks React's rules
-of hooks. To ask about several actions, pass an array of action types:
+An error for `useIsWaiting`, `useIsFailed` or `useExceptionFor` called after `||`, `&&` or
+`??`, or in a branch of `? :`. This prevents hook order errors when a condition changes
+between renders. To ask about several actions, pass an array of action types.
 
 ```tsx
 const isLoading = useIsWaiting(LoadUser) || useIsWaiting(LoadPosts); // Error
@@ -568,10 +623,10 @@ fix: call each hook in its own line, and then combine the results.
 
 ### stale-state-after-await
 
-An error for an async `reduce` that copies `this.state` to a local variable before an
-`await`, and uses that variable after the `await` to build the state it returns.
-`this.state` always has the current state, but the variable keeps the old one. If other
-actions change the state during the `await`, their changes are lost:
+An error for an async `reduce` that copies `this.state` to a local variable before an `await`,
+and uses that variable after the `await` to build the state it returns. `this.state` always
+has the current state, but the variable keeps the old one. This check helps prevent the
+reducer from overwriting changes other actions made during the wait.
 
 ```ts
 async reduce() {
@@ -609,7 +664,8 @@ instead of the variable.
 
 ### prefer-state-parameter
 
-A warning for `this.state` inside the function returned by an async `reduce`:
+A warning for `this.state` inside the function returned by an async `reduce`. Using the state
+parameter makes it clear that the update uses the latest state supplied by Kiss.
 
 ```ts
 async reduce() {
@@ -643,8 +699,8 @@ there, or when the state type has no name, like `{ count: number }`.
 ### no-state-mutation
 
 An error for code that changes the state in place, instead of creating a new state. Kiss
-compares states by identity (`===`), so the components don't re-render, and the change isn't
-persisted:
+compares states by identity (`===`). This check helps prevent updates that Kiss would neither
+render nor persist.
 
 ```ts
 reduce() {
@@ -657,9 +713,28 @@ const items = useSelect((state: State) => state.items.sort());     // Error
 const items = useSelect((state: State) => state.items.toSorted()); // OK
 ```
 
-It reports assignments (`=`, `+=`, `++`, `delete`), `Object.assign(state, ...)`, and the
-methods that change arrays (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`,
-`fill`, `copyWithin`), maps (`set`, `delete`, `clear`) and sets (`add`, `delete`, `clear`).
+It reports assignments (`=`, `+=`, `++`, `delete`), `Object.assign(state, ...)`, and
+array mutations (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`,
+`fill`, `copyWithin`).
+
+With [type information](#type-information), the rule also checks the following
+operations, including changes that `Object.freeze()` cannot prevent.
+
+* Local and UTC setters on `Date`, such as `setTime` and `setUTCFullYear`.
+* Writes to `Map`, `Set`, `WeakMap` and `WeakSet`, including `getOrInsert` and
+  `getOrInsertComputed` on maps.
+* `append`, `delete`, `set` and `sort` on `URLSearchParams`.
+* Writes to typed arrays and `DataView`, including shared views created with
+  `subarray()` or a view constructor on a state buffer. The rule also checks
+  `Atomics` writes and methods that resize, grow or transfer buffers.
+
+```ts
+this.state.date.setTime(0);              // Error
+new Date(this.state.date).setTime(0);    // OK, changes a copy
+this.state.bytes.subarray(1).fill(0);    // Error, shares storage
+this.state.bytes.slice(1).fill(0);       // OK, changes a copy
+```
+
 It checks:
 
 * `this.state` and `this.initialState` in actions.
@@ -692,17 +767,22 @@ class Counter {
 }
 ```
 
-This rule detects specific mutations. It does not prove that a method is pure, trace all
-calls to helper functions, or require a new instance from every method.
+The rule checks writes inside a getter, but stops following the value returned by a
+getter it recognizes because that value may be a fresh object. For example, if
+`get date()` returns `new Date(this.timestamp)`, calling `this.date.setTime(0)` only
+changes a temporary date. This also means the rule can miss a mutation through a
+getter that returns a stored object. The rule does not trace arbitrary helper calls.
 
-Without [type information](#type-information), only paths that start at the state are
-checked, like `this.state.items.push(x)`, and the methods of maps and sets are not checked,
-since state classes often have methods called `add` or `set` that return a new state. With
-it, the rule also follows variables (`const items = this.state.items; items.push(x)`), loops
-and callbacks over state arrays (`for (const item of this.state.items) item.done = true`),
-the items returned by `at`, `find` and `findLast` of state arrays, and by `get` of state maps
-(`this.state.items.find(...).done = true`), and `store.state`. It only reports the methods of
-real arrays, maps and sets.
+Without type information the rule checks direct paths such as `this.state.items.push(x)`.
+It recognizes array mutators by name. It avoids guessing whether methods like `setTime`
+or `add` mutate a built-in object or return a new instance of an application class.
+
+With type information the rule avoids guessing the type of a method's receiver
+when it is `any`. The rule follows `store.state`, aliases such as
+`const items = this.state.items`, loops, array callbacks and `forEach` callbacks over
+maps and sets. It also follows elements returned by `at`, `find` and `findLast` on arrays
+and `get` on maps. After reassignment, a variable may refer to a copy, so the rule
+stops following it. The rule also skips rest bindings and bindings with default values.
 
 Quick fix (suggestion): for `sort`, `reverse` and `splice`, when the result is used, use
 `toSorted`, `toReversed` or `toSpliced`. Only with type information, and when your
@@ -712,7 +792,8 @@ TypeScript `lib` has them (ES2023).
 
 ### reduce-without-await
 
-A warning for an async `reduce` without any `await`:
+A warning for an async `reduce` without any `await`. Removing an unnecessary `async` avoids
+unnecessary waiting indicators and keeps synchronous actions compatible with `dispatchSync`.
 
 ```ts
 async reduce() {                         // Warning
@@ -754,8 +835,9 @@ function is async, has a block body, has more than one parameter, or destructure
 
 ### prefer-return-null
 
-A warning for a reducer that returns the state unchanged. Kiss treats this the same way as
-returning `null`, but `null` says clearly that the state didn't change:
+A warning for a reducer that returns the state unchanged. Kiss treats this the same as
+returning `null`. Returning `null` makes it clear that the reducer intentionally skipped the
+update.
 
 ```ts
 reduce() {
@@ -782,9 +864,10 @@ doesn't accept `null`, like `reduce(): State`.
 
 ### async-after
 
-An error for an `async after()` method, or an `after()` that returns a promise. Kiss requires
-`after` to be sync. It doesn't wait for the promise, so the code after the first `await`
-runs after the action finished, and its errors are only logged:
+An error for an `async after()` method, or an `after()` that returns a promise. This check
+helps prevent cleanup from racing with the next action. Kiss requires `after` to be sync. It
+doesn't wait for the promise, so the code after the first `await` runs after the action
+finished, and its errors are only logged.
 
 ```ts
 async after() { await this.cleanup(); } // Error
@@ -804,7 +887,8 @@ type, and doesn't return a value.
 ### after-throws
 
 A warning for a `throw` in the `after` method of an action, outside a `try` that catches it.
-Kiss ignores errors thrown by `after`, and only logs them, so the error is lost:
+This helps prevent cleanup failures from going unnoticed, since Kiss only logs errors thrown
+by `after`.
 
 ```ts
 after() {
@@ -828,8 +912,9 @@ somewhere else.
 
 ### missing-super-in-override
 
-An error for an override that silently turns off a Kiss feature, because it doesn't call
-`super`, or because it overrides a method that must not be overridden:
+An error for an override that skips a required call to `super` or replaces a method that must
+not be overridden. This prevents overrides from silently disabling optimistic updates,
+pagination or other built-in behavior.
 
 - `reduce()` in a subclass of `OptimisticCommand`. Its `reduce` does the optimistic update,
   so overriding it turns that off. Implement `optimisticValue`, `getValueFromState`,
@@ -884,8 +969,8 @@ store, before it calls `before()`.
 
 An error for calling a lifecycle method of an action, like `reduce`, `before`, `after` or
 `wrapError`, from outside the action. Kiss calls these methods when the action is dispatched,
-in the right order, with the store, the state and the action features set up. Calling them
-yourself skips all that. Dispatch the action instead:
+in the right order, with the store, the state and the action features set up. This check
+prevents direct calls from bypassing that setup. Dispatch the action instead.
 
 ```ts
 const state = new LoadUser().reduce();                      // Error
@@ -929,7 +1014,8 @@ where `X` is an action class declared in the same file. With
 
 ### retry-requires-async-reduce
 
-An error for an action with `retry` or `unlimitedRetryCheckInternet` whose `reduce` is sync:
+An error for an action with `retry` or `unlimitedRetryCheckInternet` whose `reduce` is sync.
+This prevents dispatch failures caused by enabling retries on a reducer that cannot use them.
 
 ```ts
 class LoadText extends Action {
@@ -971,9 +1057,8 @@ The second one is not offered when `reduce` has a declared return type.
 
 ### retry-without-non-reentrant
 
-A warning for an action with `retry`, but not `nonReentrant`. The Kiss docs recommend it for
-most actions with `retry`, so that a new dispatch doesn't run while the previous one is
-still retrying:
+A warning for an action with `retry`, but not `nonReentrant`. For most actions, enabling
+`nonReentrant` prevents duplicate requests while an earlier dispatch is still retrying.
 
 ```ts
 class LoadText extends Action {
@@ -1006,8 +1091,8 @@ Quick fix (suggestion): add `nonReentrant = true;`.
 
 ### async-feature-in-sync-action
 
-A warning for `nonReentrant` or `checkInternet` in an action whose `reduce` is sync. These
-features are meant for async actions:
+A warning for `nonReentrant` or `checkInternet` in an action whose `reduce` is sync. This
+avoids redundant concurrency checks and unexpected failures in `dispatchSync`.
 
 ```ts
 class Increment extends Action {
@@ -1037,8 +1122,9 @@ Quick fix (suggestion): remove the property.
 
 ### incompatible-action-features
 
-An error for action features that can't be combined in the same action, since dispatching it
-throws a `StoreException`:
+An error for action features that can't be combined in the same action. This prevents a
+`StoreException` at dispatch, for example when an action combines `throttle` and
+`nonReentrant`.
 
 ```ts
 class LoadText extends Action {
@@ -1109,8 +1195,8 @@ An error for `checkInternet`, `nonReentrant`, `throttle`, `fresh` or `sequential
 with polling (`poll`), the one that starts and stops the polling. These features can be
 combined with polling, but only if you add them to the action returned by
 `createPollingAction()`, and not to the action with `poll`. They can abort, fail or delay a
-dispatch, and can't tell a `Poll.stop` apart from a regular tick. So in the action with `poll`,
-they may block the `Poll.stop` itself, and you'd be unable to stop the polling:
+dispatch, and can't tell a `Poll.stop` apart from a regular tick. This check helps keep
+`Poll.stop` available even when the device is offline.
 
 - With `checkInternet`, a `Poll.stop` dispatched while there is no internet fails (or is
   aborted, with `{ abort: true }`).
@@ -1158,8 +1244,8 @@ tick action.
 ### polling-action-restarts-polling
 
 A warning for a `createPollingAction()` that creates the action with `Poll.start`, `Poll.stop`
-or `Poll.runNowAndRestart`. The action dispatched on each tick must use `Poll.once` (or no
-`poll` at all), so that the ticks don't start, stop or restart the polling:
+or `Poll.runNowAndRestart`. Using `Poll.once` or omitting `poll` on each tick prevents the
+tick from disrupting the polling schedule.
 
 ```ts
 class PollPrices extends Action {
@@ -1193,8 +1279,8 @@ Quick fix (suggestion): use `Poll.once`, or add it as the last argument. Not off
 ### server-push-associated-action
 
 An error for a `ServerPush` whose key never matches the key of its associated action, the
-`OptimisticSyncWithPush` class that `associatedAction()` returns. Its pushes are then never
-matched with that action's requests:
+`OptimisticSyncWithPush` class that `associatedAction()` returns. Matching keys let Kiss match
+incoming server updates to the correct pending requests.
 
 ```ts
 class ToggleLike extends OptimisticSyncWithPush<State, boolean> {
@@ -1235,9 +1321,9 @@ reported in tests.
 
 ### extend-base-action
 
-A warning for an action that extends `KissAction` directly, instead of your app's base
-action, like `abstract class Action extends KissAction<State> {}`. The base action is where
-you add what all your actions share, like getters for parts of the state:
+A warning for an action that extends `KissAction` directly, instead of your app's base action,
+like `abstract class Action extends KissAction<State> {}`. Using the base action keeps shared
+helpers, such as getters for parts of the state, available to all your actions.
 
 ```ts
 class LoadUser extends KissAction<State> { ... } // Warning
@@ -1259,8 +1345,9 @@ no longer used.
 
 ### dependencies-cast-in-action
 
-The rule warns when an action casts `store.deps`, `store.env` or `store.config`.
-Specify the types so the action can use `this.deps`, `this.env` and `this.config` directly.
+The rule warns when an action casts `store.deps`, `store.env` or `store.config`. Specify the
+types so the action can use `this.deps`, `this.env` and `this.config` directly. This helps
+prevent type assertions from hiding mistakes in how actions use store dependencies.
 
 **For several class actions**, specify the types once in a base action. Each subclass
 inherits them.
@@ -1302,9 +1389,10 @@ The rule cannot infer which types your store provides.
 
 ### avoid-abort-dispatch
 
-An opt-in warning for every override of `abortDispatch` in an action. The Kiss docs call it "a
-complex power feature that you may not need to learn". Most actions should use a feature
-instead, like `nonReentrant`, `retry` or `checkInternet`:
+An opt-in warning for every override of `abortDispatch` in an action. This helps teams avoid
+custom dispatch checks when a built-in feature like `nonReentrant` already covers the case.
+The Kiss docs call `abortDispatch` "a complex power feature that you may not need to learn".
+Most actions should use a feature instead, like `nonReentrant`, `retry` or `checkInternet`.
 
 ```ts
 class LoadUser extends Action {
@@ -1330,9 +1418,10 @@ superclass declared in the same file) must declare `reduce`, or extend a class i
 
 ### avoid-wrap-reduce
 
-An opt-in warning for every override of `wrapReduce` in an action. The Kiss docs call it "a
-complex power feature that you may not need to learn". Most actions should use a feature
-instead, like `nonReentrant`, `retry` or `checkInternet`:
+An opt-in warning for every override of `wrapReduce` in an action. This helps teams avoid
+writing their own reducer wrappers for features like retries. The Kiss docs call `wrapReduce`
+"a complex power feature that you may not need to learn". Most actions should use a feature
+instead, like `nonReentrant`, `retry` or `checkInternet`.
 
 ```ts
 class LoadUser extends Action {
@@ -1359,10 +1448,11 @@ superclass declared in the same file) must declare `reduce`, or extend a class i
 ### missing-key-params
 
 An opt-in warning for a non-reentrant action with fields, that doesn't override
-`nonReentrantKeyParams` or `computeNonReentrantKey`. Non-reentrant actions are the ones with
+`nonReentrantKeyParams` or `computeNonReentrantKey`. This helps prevent a request for one item
+from blocking a request for another. Non-reentrant actions are the ones with
 `nonReentrant = true` or `unlimitedRetryCheckInternet` (in the action or a superclass), and
-the subclasses of `OptimisticCommand`. By default, the non-reentrant key doesn't depend on the fields, so all
-instances share it. For example, `SaveTodo('A')` then blocks `SaveTodo('B')`.
+the subclasses of `OptimisticCommand`. By default, the non-reentrant key doesn't depend on the
+fields, so all instances share it. For example, `SaveTodo('A')` then blocks `SaveTodo('B')`.
 
 It also warns about a subclass of `OptimisticSync` (or `OptimisticSyncWithPush`) with fields,
 that doesn't override `optimisticSyncKeyParams` or `computeOptimisticSyncKey`. Then, while `ToggleLike('A')` has a
@@ -1427,9 +1517,10 @@ Quick fix (suggestion): override `nonReentrantKeyParams()` (or `optimisticSyncKe
 ### dispatch-sync-async-action
 
 An error for `dispatchSync` of an async action, since `dispatchSync` only accepts sync
-actions. An action is async if its `reduce` or `before` returns a promise, or if it sets
-`checkInternet` (or inherits it), since the store then checks the internet asynchronously,
-even if `before` is sync:
+actions. This prevents a runtime exception when the action can't finish synchronously. An
+action is async if its `reduce` or `before` returns a promise, or if it sets `checkInternet`
+(or inherits it), since the store then checks the internet asynchronously, even if `before` is
+sync.
 
 ```ts
 class LoadUser extends Action {
@@ -1466,8 +1557,8 @@ offered for method calls, like `store.dispatchSync(...)`.
 
 ### dispatch-same-action-twice
 
-An error for the same action object dispatched twice. Kiss throws a `StoreException`, since
-each dispatch needs a new action:
+An error for the same action object dispatched twice. Using a fresh instance for each dispatch
+prevents a `StoreException` and gives each action its own status.
 
 ```ts
 const action = new LoadUser();
@@ -1495,7 +1586,8 @@ Quick fix (suggestion): dispatch a new action, by repeating the `new` expression
 ### dispatch-before-store-ready
 
 An error for a dispatch right after creating a store with a persistor, without waiting for
-`store.ready()`. Kiss throws a `StoreException`, since the persisted state is still being read:
+`store.ready()`. This prevents a `StoreException` during startup while Kiss is still reading
+the persisted state.
 
 ```ts
 const store = createStore<State>({ initialState: State.initialState, persistor });
@@ -1518,8 +1610,8 @@ Quick fix (suggestion): add `await store.ready();` before the dispatch, when the
 ### dispatch-in-effect
 
 A warning for a dispatch in an effect (`useEffect` or `useLayoutEffect`), which runs when the
-component mounts. When the store has a persistor, it may still be reading the persisted state,
-and dispatching before the store is ready throws a `StoreException`:
+component mounts. This helps prevent intermittent `StoreException` errors when a component
+mounts while a persistor is still restoring state.
 
 ```tsx
 function Cards() {
@@ -1553,7 +1645,8 @@ function at its end, or when the cleanup uses variables declared in the effect.
 A warning for `dispatchAndWait` or `dispatchAndWaitAll` with an action that retries forever,
 with `retry = { maxRetries: -1 }`, `retry = { unlimitedRetries: true }`, or
 `unlimitedRetryCheckInternet`. The promise never resolves while the action keeps failing (or,
-with `unlimitedRetryCheckInternet`, while there is no internet):
+with `unlimitedRetryCheckInternet`, while there is no internet). This warning helps prevent a
+loading screen or disabled button from getting stuck during a prolonged outage.
 
 ```ts
 class LoadText extends Action {
@@ -1584,8 +1677,8 @@ of actions.
 
 An error for a sequential action (`sequential = true`) that waits for another action of the
 same queue. A sequential action holds its queue until it finishes, from `before` to `after`.
-So the other action only starts after the first one finishes, and both wait for each other
-forever:
+This check prevents a deadlock that would leave both actions and every later action in the
+queue waiting forever.
 
 ```ts
 class Parent extends Action {
@@ -1624,8 +1717,9 @@ of `dispatchAndWaitAll`), when the result is not used.
 
 ### wait-fail-never-matches
 
-A warning for `isWaiting` or `useIsWaiting` with a sync action. Outside the action itself, it's
-always `false`, since a sync action finishes during its dispatch, before anything can wait for it:
+A warning for `isWaiting` or `useIsWaiting` with a sync action. Outside the action itself,
+it's always `false`, since a sync action finishes during its dispatch, before anything can
+wait for it. This check helps you avoid loading indicators that can never appear.
 
 ```ts
 class Increment extends Action {
@@ -1652,7 +1746,8 @@ be declared in the same file, with its superclasses.
 ### wait-condition-without-timeout
 
 A warning for `waitCondition`, `dispatchWhen` or `useDispatchWhen` with no timeout
-(`{ timeoutMillis: 0 }`, a negative number, or `Infinity`), in code that is not a test:
+(`{ timeoutMillis: 0 }`, a negative number, or `Infinity`), in code that is not a test. This
+helps prevent abandoned conditions from running on every future state change.
 
 ```ts
 store.dispatchWhen(new BuyStock('IBM'), (state) => state.price >= 100, { timeoutMillis: 0 });      // Warning
@@ -1672,9 +1767,9 @@ any object with these methods is checked, since the `timeoutMillis` option is sp
 
 ### prefer-class-state
 
-Recommended severity: **warn**. Enabled in `kiss.configs.recommended`.
-Reports plain object root state used by a Kiss store or action. Use a class instead
-to keep the project's state style consistent.
+Recommended severity: **warn**. Enabled in `kiss.configs.recommended`. Reports plain object
+root state used by a Kiss store or action. Using a class consistently lets reducers rely on
+the same state methods and getters throughout the app.
 
 ```ts
 import {createStore} from 'kiss-for-react';
@@ -1695,8 +1790,8 @@ See also: [`prefer-plain-object-state`](#prefer-plain-object-state), [`prefer-cl
 ### prefer-plain-object-state
 
 Recommended severity: **warn**. This rule is **opt-in** and is not enabled in
-`kiss.configs.recommended`. Reports class root state used by a Kiss store or action.
-Plain object state passes.
+`kiss.configs.recommended`. Reports class root state used by a Kiss store or action. Using
+plain objects helps prevent object spread from silently dropping class methods during updates.
 
 ```ts
 import {createStore} from 'kiss-for-react';
@@ -1749,8 +1844,9 @@ on existing state classes and does not require the state to use classes.
 
 ### missing-type-name
 
-Enable this rule if you use `ClassPersistor`. It checks that each detected state
-class has its own stable name. The rule is **off by default**.
+Enable this rule if you use `ClassPersistor`. It checks that each detected state class has its
+own stable name. This helps keep saved data readable after class names change during
+refactoring or minification. The rule is **off by default**.
 
 ```js
 export default defineConfig(
@@ -1782,11 +1878,11 @@ checks the actual names, including duplicates, when you create it.
 
 ### missing-state-class
 
-This rule warns when a state class lacks the Kiss decorator or when a class
-outside the state has it. It accepts both `@stateClass` and `@stateClass('User')`.
-The named form also satisfies
-[`missing-type-name`](#missing-type-name). A static field alone supplies a
-saved name but leaves the class without a decorator.
+This rule warns when a state class lacks the Kiss decorator or when a class outside the state
+has it. This keeps the set of annotated classes consistent with the actual state model. The
+rule accepts both `@stateClass` and `@stateClass('User')`. The named form also satisfies
+[`missing-type-name`](#missing-type-name). A static field alone supplies a saved name but
+leaves the class without a decorator.
 
 The rule is **off by default**. It starts with the state types of stores and
 actions and follows their fields and base classes. A decorator alone cannot
@@ -1865,9 +1961,9 @@ The rule offers no automatic fix because decorators may need compiler configurat
 
 ### state-methods-must-be-sync
 
-A warning, enabled by default, for asynchronous instance methods and function fields of
-state classes. Keep state methods as synchronous calculations. Put asynchronous work,
-such as network requests, in Kiss actions:
+A warning, enabled by default, for asynchronous instance methods and function fields of state
+classes. Keeping state methods synchronous and moving work such as network requests into
+actions lets Kiss track progress and failures.
 
 ```ts
 import { stateClass } from 'kiss-for-react';
@@ -1903,9 +1999,10 @@ No automatic fix is offered: removing `async` or moving work to an action can ch
 
 ### state-class-must-be-immutable
 
-A warning for a field of a state class that is not `readonly`. Kiss compares states by
-identity (`===`), so changing a field in place doesn't re-render the components, and the
-change isn't persisted. Create a new state instead:
+A warning for a field of a state class that is not `readonly`. Marking fields `readonly` lets
+TypeScript catch assignments that bypass change detection. Kiss compares states by identity
+(`===`), so changing a field in place doesn't re-render the components, and the change isn't
+persisted. Create a new state instead.
 
 ```ts
 class State {
@@ -1932,9 +2029,9 @@ the constructor, since the code would no longer compile.
 
 ### prefer-readonly-collections
 
-A warning for a field of a state class whose type is a mutable array, `Map` or `Set`. With a
-readonly type, TypeScript doesn't let the code change the collection in place, which
-wouldn't re-render the components:
+A warning for a field of a state class whose type is a mutable array, `Map` or `Set`. Readonly
+collection types let TypeScript prevent in-place changes that would leave components showing
+stale data.
 
 ```ts
 class State {
@@ -1962,8 +2059,8 @@ shows where to fix it.
 
 ### non-state-object-in-state
 
-A warning for a field of a state class that holds an object that is not state. The state
-should only have data, that can be compared, saved and restored:
+A warning for a field of a state class that holds an object that is not state. Keeping state
+limited to data that Kiss can compare, save and restore helps prevent persistence failures.
 
 ```ts
 class State {
@@ -1993,8 +2090,9 @@ Subclasses, union members and type arguments are checked too, like `Promise<User
 
 ### copy-missing-field
 
-A warning for a `copy` (or `copyWith`) method of a state class that can't change some of
-the fields. The copies always keep the old values of those fields:
+A warning for a `copy` (or `copyWith`) method of a state class that can't change some of the
+fields. This check helps prevent copies from silently retaining outdated values for those
+fields.
 
 ```ts
 class State {
@@ -2028,11 +2126,42 @@ the class, not optional, with a type that can't be `null` or `undefined` (and is
 
 ---
 
+### copy-missing-constructor-argument
+
+A warning when a state class's `copy()` or `copyWith()` omits a constructor argument
+for an optional field or a field with a default value. TypeScript accepts the call,
+but the copy can lose the current value.
+
+```ts
+class State {
+  constructor(readonly name: string, readonly active = false) {}
+
+  copy(changes: Partial<State>) {
+    return new State(changes.name ?? this.name); // Warning: active resets to false.
+  }
+}
+```
+
+Even `new State('Mary', true).copy({ name: 'John' })` resets `active` to `false`.
+Pass both values to preserve the fields that the caller didn't change.
+
+```ts
+return new State(changes.name ?? this.name, changes.active ?? this.active);
+```
+
+[`copy-missing-field`](#copy-missing-field) checks which fields callers can supply.
+This rule checks the arguments in `return new State(...)`, including either branch
+of a conditional expression. It checks fields declared as constructor parameter
+properties, such as `readonly active = false` or `readonly email?: string`.
+It skips private fields, overloaded constructors and calls with spread arguments.
+It doesn't check the values of arguments or follow local variables or helper calls.
+
+---
+
 ### event-name-suffix
 
 A warning for an event field (of type `Evt` or `EvtState`) whose name doesn't end with `Evt`.
-The suffix tells, where the field is used, that it's an event that fires once, and not a value
-to read:
+The suffix helps readers distinguish one-time events from values they can read repeatedly.
 
 ```ts
 class State {
@@ -2053,9 +2182,9 @@ No quick fix: renaming the field needs all its usages.
 
 ### event-not-spent-initially
 
-A warning for a `new Evt()` or `new EvtState()` in the initial state. A new event in the
-initial state fires when the first component that uses it mounts, so the initial state should
-use `Evt.spent()` (or `EvtState.spent()`), an event that was already used:
+A warning for a `new Evt()` or `new EvtState()` in the initial state. Starting with
+`Evt.spent()` or `EvtState.spent()` prevents an event from firing unexpectedly when the first
+component that uses it mounts.
 
 ```ts
 class State {
@@ -2074,9 +2203,9 @@ arguments, if any: `new Evt<string>('x')` becomes `Evt.spent<string>()`.
 
 ### missing-initial-state
 
-An [opt-in](#turning-rules-on-and-off) warning for a store whose initial state is not the static `initialState` of the state
-class. Keeping the initial state in the state class keeps it in one place, to reuse it in
-tests and to reset the state:
+An [opt-in](#turning-rules-on-and-off) warning for a store whose initial state is not the
+static `initialState` of the state class. Sharing one definition helps prevent startup, tests
+and resets from using different defaults.
 
 ```ts
 class State {
@@ -2105,8 +2234,9 @@ type information, the state class (and its superclasses) must be declared in the
 ### route-in-state
 
 An opt-in warning for a field of a state class named `currentRoute`, `routeName`,
-`currentPath`, `pathname` or `location`. Get the current route from your router instead,
-like React Router's `useLocation()`. A copy in the state can get out of sync with the router:
+`currentPath`, `pathname` or `location`. Get the current route from your router instead, like
+React Router's `useLocation()`. This prevents a second copy of the route from falling out of
+sync with the router.
 
 ```ts
 class State {
@@ -2136,8 +2266,8 @@ rules: {
 A warning for a `UserException` thrown where Kiss can't catch it: in a component, in a hook,
 in an arrow function, function expression or object method inside them (like an event handler
 or an effect), or in the `after` method of an action. Kiss only shows a `UserException` to the
-user when it's thrown from the `before` or `reduce` of an action. Elsewhere, it's a plain error,
-and the user sees nothing:
+user when it's thrown from the `before` or `reduce` of an action. This check helps prevent a
+failed operation from leaving the user without an explanation.
 
 ```tsx
 const dispatch = useDispatch();
@@ -2163,8 +2293,8 @@ options other than its message, or when the function returns a value.
 ### user-exception-without-cause
 
 A warning for a `UserException` that replaces another error, without keeping it as its
-`hardCause`. The original error is lost, so you can't log it (for example, in the
-`errorObserver`) to find out what really went wrong:
+`hardCause`. Keeping the cause lets your `errorObserver` log the original failure while the
+user sees a friendly message.
 
 ```ts
 try {
@@ -2187,9 +2317,9 @@ Quick fix (automatic): add `.withHardCause(error)`.
 
 ### throw-in-error-observer
 
-A warning for a `throw` in the store's `errorObserver`. Kiss uses a thrown error just like
-a returned one, but returning it makes clear that it replaces the original error, as the Kiss
-docs recommend:
+A warning for a `throw` in the store's `errorObserver`. Kiss treats thrown and returned errors
+alike. Returning the error makes an intentional replacement easy to distinguish from a bug in
+the observer.
 
 ```ts
 createStore<State>({
@@ -2212,10 +2342,9 @@ a return type (other than `any` or `unknown`), since the returned error may not 
 
 ### error-observer-without-environment
 
-An opt-in warning for a store created with an `errorObserver`, but no `env`. The
-Kiss docs suggest passing both, so that the observer can handle the errors differently in
-production, staging and tests, for example sending them to a monitoring service only in
-production:
+An opt-in warning for a store created with an `errorObserver`, but no `env`. Passing the
+environment lets the observer handle errors differently in production, staging and tests, for
+example to keep test failures out of production error reports.
 
 ```ts
 createStore<State>({
@@ -2244,8 +2373,8 @@ rules: {
 ### expect-without-waiting
 
 A warning, in tests, for `store.dispatch(...)` of an async action, followed by an `expect`
-that reads `store.state`, without waiting in between. The `expect` checks the state before
-the action finishes:
+that reads `store.state`, without waiting in between. This prevents assertions from passing or
+failing based on the state before the action finishes.
 
 ```ts
 store.dispatch(new LoadUser());                // Warning
@@ -2278,7 +2407,9 @@ a helper function with a `void` return type.
 
 ### testing-feature-in-production
 
-A warning for Kiss features meant for tests, used in code that is not a test:
+A warning for Kiss features meant for tests, used in code that is not a test. This helps
+prevent production code from replacing real actions, retaining every state change or waiting
+indefinitely.
 
 ```ts
 store.mocks.add(LoadUser, () => null);   // Warning
@@ -2327,8 +2458,9 @@ the same file, with `createStore` or `new Store`, or come from `useStore()`.
 ### action-status-details-in-production
 
 A warning for `hasFinishedMethodBefore`, `hasFinishedMethodReduce` or `hasFinishedMethodAfter`
-of an action's status, in code that is not a test. They are meant for tests and debugging. In
-the app, use `isCompleted`, `isCompletedOk` or `isCompletedFailed`:
+of an action's status, in code that is not a test. They are meant for tests and debugging.
+This check helps prevent the app from treating a completed reducer as proof that the whole
+action succeeded. In the app, use `isCompleted`, `isCompletedOk` or `isCompletedFailed`.
 
 ```ts
 if (action.status.hasFinishedMethodReduce) ...   // Warning
@@ -2347,8 +2479,8 @@ value. Not offered when destructuring.
 
 ### debug-observer-in-release
 
-A warning for debug tools given to the store without a check for the environment. They are
-only useful while debugging, and slow down your app in production:
+A warning for debug tools given to the store without a check for the environment. This avoids
+the cost of logging every action, state change or persistence call in production.
 
 - `PersistorPrinterDecorator`, which prints all persistence calls. It's reported wherever it's
   created, even if not given to the store.
@@ -2374,7 +2506,8 @@ decorates, or remove the observer.
 
 ### action-name-ends-with-action
 
-An opt-in warning for an action whose name doesn't end with `Action`:
+An opt-in warning for an action whose name doesn't end with `Action`. The `Action` suffix
+makes actions easy to recognize alongside other classes and functions.
 
 ```ts
 class LoadUser extends Action { ... }        // Warning
@@ -2408,7 +2541,8 @@ other files. It's also not offered when the new name is already used in the file
 
 ### action-name-ends-with-underscore-action
 
-An opt-in warning for an action whose name doesn't end with `_Action`:
+An opt-in warning for an action whose name doesn't end with `_Action`. The distinctive
+`_Action` suffix makes it easy to search for actions across the project.
 
 ```ts
 class LoadUser extends Action { ... }        // Warning
@@ -2442,7 +2576,8 @@ other files. It's also not offered when the new name is already used in the file
 
 ### action-name-without-action
 
-An opt-in warning for an action whose name ends with `Action`:
+An opt-in warning for an action whose name ends with `Action`. Omitting the suffix keeps
+dispatch calls concise and consistent, as in `dispatch(new LoadUser())`.
 
 ```ts
 class LoadUserAction extends Action { ... }  // Warning
@@ -2479,7 +2614,9 @@ global, like `Error` for `ErrorAction`.
 
 ### action-file-name-ends-with-action
 
-An opt-in warning for a file that declares actions, but whose name doesn't end with `Action`:
+An opt-in warning for a file that declares actions, but whose name doesn't end with `Action`.
+The suffix keeps files like `UserAction.ts` near related files like `User.ts` in alphabetical
+lists.
 
 ```ts
 // LoadUser.ts
@@ -2513,7 +2650,8 @@ the imports.
 ### action-file-name-starts-with-action
 
 An opt-in warning for a file that declares actions, but whose name doesn't start with
-`ACTION_`:
+`ACTION_`. The prefix groups action files together in alphabetical lists so developers can
+find them quickly.
 
 ```ts
 // LoadUser.ts
@@ -2560,9 +2698,10 @@ checks and suggestions. See the [complete function-action examples](https://kiss
 
 ### prefer-class-actions
 
-Recommended severity: **warn**. Enabled in `kiss.configs.recommended`.
-Reports function action definitions made with the Kiss `createAction` export or a helper
-returned by `configureActions<State>()`. Class action definitions pass.
+Recommended severity: **warn**. Enabled in `kiss.configs.recommended`. Reports function action
+definitions made with the Kiss `createAction` export or a helper returned by
+`configureActions<State>()`. This keeps action definitions consistent in projects that use
+classes.
 
 ```ts
 import {configureActions, KissAction} from 'kiss-for-react';
@@ -2598,8 +2737,9 @@ See also: [`prefer-class-state`](#prefer-class-state), [`prefer-plain-object-sta
 ### prefer-function-actions
 
 Recommended severity: **warn**. This rule is **opt-in** and is not enabled in
-`kiss.configs.recommended`. Reports concrete classes that directly extend the actual
-Kiss `KissAction` export. Function action definitions pass.
+`kiss.configs.recommended`. Reports concrete classes that directly extend the actual Kiss
+`KissAction` export. This keeps ordinary actions in function form while allowing specialized
+actions to use inheritance.
 
 ```ts
 import {configureActions, KissAction} from 'kiss-for-react';
@@ -2674,7 +2814,8 @@ dispatch calls, hooks, public members, and action identity. Review those changes
 ### function-action-return-types
 
 Recommended severity: **warn**. Applies only to TypeScript function-action definitions.
-Require an explicit return type on:
+Checking return types helps prevent circular type inference and preserves the types of custom
+getters and setters. Require an explicit return type on:
 
 - Every `reduce`, including methods, directly supplied functions, and arrow expressions.
 - Every getter, including custom getters and `scopeKey`.
@@ -2735,10 +2876,12 @@ unverified state type. Consumers can change the severity as for other rules.
 
 ### function-action-definition
 
-Recommended severity: **error**. Reports a `type` value that identifies a different
-factory, and a supplied arrow callback that uses lexical `this`. Use ordinary methods
-when accessing the action receiver. Nested arrows inside an ordinary method can capture
-that method's `this` normally. The rule does not insert `new`, `super`, or a base class.
+Recommended severity: **error**. Reports a `type` value that identifies a different factory,
+and a supplied arrow callback that uses lexical `this`. This check helps prevent action
+tracking errors and keeps callbacks from reading state through the wrong object. Use ordinary
+methods when accessing the action receiver. Nested arrows inside an ordinary method can
+capture that method's `this` normally. The rule does not insert `new`, `super`, or a base
+class.
 
 ### Rule coverage for function actions
 
@@ -2763,12 +2906,14 @@ source. The class-only rules have no corresponding function-action declaration t
 | `avoid-wrap-reduce` | Definition/source |
 | `conditional-status-hook` | Shared |
 | `copy-missing-field` | State-class-only by design; independent of action declaration |
+| `copy-missing-constructor-argument` | State-class-only by design; independent of action declaration |
 | `debug-observer-in-release` | Shared |
 | `dependencies-cast-in-action` | Definition/source |
 | `dispatch-and-wait-unlimited-retries` | Definition/source |
 | `dispatch-before-store-ready` | Shared |
 | `dispatch-in-effect` | Shared |
 | `dispatch-in-render` | Shared |
+| `no-fetch-in-component-or-hook` | Shared |
 | `dispatch-same-action-twice` | Definition/source |
 | `dispatch-sync-async-action` | Definition/source |
 | `error-observer-without-environment` | Shared |

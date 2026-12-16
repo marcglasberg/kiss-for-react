@@ -5,7 +5,7 @@ import DeserializeOptions from './DeserializationOptions';
 import SerializeOptions from './SerializeOptions';
 
 import { getSerializeValueWithClassName } from './serializer';
-import { deserializeFromParsedObj } from './deserializer';
+import { deserializeFromParsedObjWithClassMapping, getClassMappingFromClassArray } from './deserializer';
 
 export type ClassOrEnum = { new(...args: any[]): any } | object;
 
@@ -17,16 +17,20 @@ export type ClassOrEnum = { new(...args: any[]): any } | object;
 export class Serializer {
 
   /** Classes available to every `deserialize` call, in addition to the ones passed to it. */
-  private static registeredClasses: Array<ClassOrEnum> = [];
+  private static registeredClasses = getClassMappingFromClassArray();
 
-  /** Makes these classes available to all later deserialize calls. */
+  /**
+   * Makes these classes available to all later deserialize calls.
+   * Repeating a class is fine. If two different classes share a saved name,
+   * throws a StoreException without registering any classes from this call.
+   */
   public static registerClasses(classesOrEnums: Array<ClassOrEnum>) {
-    this.registeredClasses.push(...classesOrEnums);
+    this.registeredClasses = getClassMappingFromClassArray(classesOrEnums, this.registeredClasses);
   }
 
   /** Clears all globally registered classes. */
   public static clearRegisteredClasses() {
-    this.registeredClasses = [];
+    this.registeredClasses = getClassMappingFromClassArray();
   }
 
   /**
@@ -40,6 +44,7 @@ export class Serializer {
 
   /**
    * Converts JSON text created by `serialize` back into the original value.
+   * Throws a StoreException if two different classes in the combined list share a saved name.
    * @param serializedText The JSON text.
    * @param classes Classes needed to deserialize the text, in addition to the registered ones.
    * @param options Deserialization options.
@@ -49,10 +54,9 @@ export class Serializer {
     classes: Array<ClassOrEnum> = [],
     options: DeserializeOptions = {}): any {
     //
-    return deserializeFromParsedObj(
-      JSON.parse(serializedText),
-      this.registeredClasses.concat(classes),
-      options
-    );
+    const mapping = classes.length === 0
+      ? this.registeredClasses
+      : getClassMappingFromClassArray(classes, this.registeredClasses);
+    return deserializeFromParsedObjWithClassMapping(JSON.parse(serializedText), mapping, options);
   }
 }
